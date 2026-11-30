@@ -73,6 +73,7 @@ export default function TaskRow({
   task, tint, tracking, session, elapsed, denied, busy,
   onStart, onPause, onResume, onStop, onComplete, onMap, canStart = true, waitFor = null,
   onPhoto, onDropPhoto, photos = null, sentBack = null,
+  picked = null, onTogglePlot = null,
 }) {
   const { t, lang } = useLang();
   const [dx, setDx] = useState(0);
@@ -168,18 +169,6 @@ export default function TaskRow({
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline gap-2">
               <span className="text-[17px] font-black text-slate-800 leading-none">{task.plot}</span>
-              {/* A ROW THE OFFICE DID NOT KEY SAYS SO. This one was derived
-                  from its parent's round because the replant appeared after
-                  the schedule was written and has seedlings standing in it
-                  (see periodTasks) — so without a word on it, a worker meets
-                  a plot on their list that was not there yesterday and has
-                  nothing to read about why. It names the PARENT, which is
-                  the thing that answers the question. */}
-              {task.replantOf && (
-                <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-1.5 py-0.5 uppercase tracking-wide shrink-0">
-                  {t('wk.replantOf', { plot: task.replantOf })}
-                </span>
-              )}
               {task.nursery && (
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate">
                   {task.nursery}
@@ -195,6 +184,52 @@ export default function TaskRow({
             {task.chemical && (
               <div className="text-[12px] font-bold text-slate-500 mt-0.5 leading-snug break-words">
                 {task.chemical}
+              </div>
+            )}
+
+            {/* ── ADA BUAT B3-R? ────────────────────────────────────────────
+                The office's own words, and the whole of why the replant is a
+                question on this row rather than a row of its own: *"我不要四行
+                变八行 原本几行就几行 但是里面有选项 ada buat B3-R?"*.
+
+                A plot a 3rd-culling transfer made after the schedule was
+                keyed has no row anybody could have ticked, so the row for the
+                ground it came off asks whether it was done as well. Ticking
+                both and pressing once writes a record for each, which is what
+                gives the conductor two separate approvals.
+
+                DRAWN ONLY WHERE THE ROW CARRIES A REPLANT — an ordinary row
+                is the row it always was, with nothing extra to read. The
+                click is stopped so a tap on a chip is never also a tap on the
+                row; the pointer-DOWN is not, for the same reason the button
+                strip below leaves it alone — a right-handed thumb starts its
+                leftward swipe over exactly this area, and swallowing the
+                press would kill the gesture from the most natural place to
+                begin it. */}
+            {onTogglePlot && task.replants && task.replants.length > 0 && (
+              <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
+                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  {t('wk.alsoPlot', { plot: task.replants.join(', ') })}
+                </div>
+                <div className="mt-1.5 flex gap-1.5 flex-wrap">
+                  {[task.plot].concat(task.replants).map((name) => {
+                    const on = (picked || [task.plot]).indexOf(name) !== -1;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => onTogglePlot(name)}
+                        disabled={busy}
+                        aria-pressed={on}
+                        className={`text-[12px] font-black rounded-xl px-3 py-2 border transition-colors ${
+                          on ? 'bg-emerald-600 border-emerald-600 text-white'
+                             : 'bg-white border-slate-300 text-slate-500'}`}
+                      >
+                        {on ? '✓ ' : ''}{name}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

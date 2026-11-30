@@ -19,7 +19,7 @@ import {
 import { canMaintFn } from '../modules/maintenance/functions.js';
 import { compressImage } from '../lib/image.js';
 import { agoText } from '../lib/ago.js';
-import { periodLabel, periodTasks, splitDone } from './workerTasks.js';
+import { periodLabel, periodTasks, plotsChosen, plotsOfTask, splitDone, togglePlotPick } from './workerTasks.js';
 import DoneSheet from './DoneSheet.jsx';
 import PocketMode from './PocketMode.jsx';
 import TaskRow from './TaskRow.jsx';
@@ -96,6 +96,13 @@ export default function WorkerTasks() {
      they can be handed to submitRecord without the row having to know
      anything about how a record is sent. */
   const [photos, setPhotos] = useState({});
+  /* WHICH PLOTS A ROW IS ABOUT TO BE RECORDED FOR, keyed by task id — the
+     answer to *"ada buat B3-R?"*, which is asked on the row itself.
+     Absent is THE OFFICE'S OWN PLOT AND NOTHING ELSE, which is exactly what
+     this screen did before the question existed: a worker who ignores the
+     chips records what the schedule asked for, and a replant is never
+     recorded because somebody did not read a new control. */
+  const [pick, setPick] = useState({});
   const pickFor = useRef(null);                      // which task the picker is for
   const fileRef = useRef(null);
 
@@ -185,13 +192,18 @@ export default function WorkerTasks() {
      one to open. Newest first, because a plot sprayed twice in a block should
      open on the spray that was just walked. */
   const recordFor = useCallback((task) => {
+    const on = plotsOfTask(task);
     const want = (r) =>
       r.work_type === task.workTypeKey
-      && r.plot_name === task.plot
+      && on.indexOf(r.plot_name) !== -1
       && (!task.chemical || !r.chemical || r.chemical === task.chemical
           || String(r.chemical).indexOf(task.chemical) !== -1);
     const hits = allRecords.filter(want);
-    return hits.length ? hits[0] : null;
+    /* The office's own plot first where there is a record for it, because
+       that is the row's heading — opening B3 on a record naming B3-R reads
+       as the sheet having the wrong plot on it. The replant's record is
+       still reachable: it is the one the row's `on` line names. */
+    return hits.find((r) => r.plot_name === task.plot) || hits[0] || null;
   }, [allRecords]);
 
   /* Send what is queued, and re-read the board only if something went.
@@ -302,50 +314,107 @@ export default function WorkerTasks() {
     });
   }, []);
 
+  /* Both rules are in workerTasks.js, pure, so the test drives the REAL ones
+     rather than a restatement — the office's points 1 to 3 are given by these
+     chips now, so that is where those answers belong. */
+  const plotsFor = useCallback((task) => plotsChosen(task, pick[task.id]), [pick]);
+  const togglePlot = useCallback((task, name) => {
+    setPick((was) => ({ ...was, [task.id]: togglePlotPick(task, was[task.id], name) }));
+  }, []);
+
+  const dropPick = useCallback((taskId) => {
+    setPick((was) => {
+      if (!was[taskId]) return was;
+      const next = { ...was };
+      delete next[taskId];
+      return next;
+    });
+  }, []);
+
+  /* ONE PRESS, ONE RECORD PER PLOT TICKED — which is what keeps the
+     conductor's two approvals: `setVerified` writes `.eq('id', id)`, so two
+     records are two cards in the Verify Hub and are accepted or sent back
+     one at a time. The office's own point 4.
+     The WALK and the PICTURES go on every one of them, and that is deliberate
+     rather than tidy: one walk really did cover both plots and the pictures
+     are of the work being recorded, so splitting either would be inventing a
+     division nobody made. Nothing in the system sums `gps_distance_m` across
+     records — every reader shows it per record — so the same walk on two
+     records is two true statements and not a doubled figure. */
   const complete = useCallback(async (task, gps = null) => {
     setBusy(task.id);
-    const plot = plots.find((p) => p.plot_name === task.plot)
-      || { plot_name: task.plot, nursery_name: task.nursery || null };
+    const want = plotsFor(task);
     const mine = photos[task.id] || [];
     // How long the toast stays up. Bad news is read more slowly than good.
     let linger = 2600;
     try {
-      const { queued, photosDropped } = await source.submitRecord({
-        plot,
-        workTypeKey: task.workTypeKey,
-        date: today,
-        chemical: task.chemical || null,
-        qty: null,
-        remark: null,
-        batches: [],
-        weekNo: week,
-        scheduleMonth: month,
-        reportedBy: worker ? worker.name : '',
-        workedBy: [],
-        photos: mine,
-        gps,
-      });
-      /* The job went in but the pictures did not — the office has photos
-         switched off, or this database has not had the migration run over
-         it. Said out loud rather than swallowed: a worker who photographed
-         the work and is told only "saved" will believe the picture is on the
-         record, and find out months later that it never was. */
-      if (photosDropped) linger = 5000;
-      setToast(photosDropped ? t('wk.doneNoPhotos', { plot: task.plot })
-             : queued        ? t('wk.doneOffline', { plot: task.plot })
-                             : t('wk.doneSaved', { plot: task.plot }));
+      let anyLive = false, anyDropped = false, anyOk = false;
+      const failed = [];
+      let why = null;
+      for (const name of want) {
+        const plot = plots.find((p) => p.plot_name === name)
+          || { plot_name: name, nursery_name: task.nursery || null };
+        try {
+          const { queued, photosDropped } = await source.submitRecord({
+            plot,
+            workTypeKey: task.workTypeKey,
+            date: today,
+            chemical: task.chemical || null,
+            qty: null,
+            remark: null,
+            batches: [],
+            weekNo: week,
+            scheduleMonth: month,
+            reportedBy: worker ? worker.name : '',
+            workedBy: [],
+            photos: mine,
+            gps,
+          });
+          anyOk = true;
+          if (!queued) anyLive = true;
+          if (photosDropped) anyDropped = true;
+        } catch (e) {
+          failed.push(name);
+          why = why || (e && e.message);
+        }
+      }
+
+      /* NOTHING WENT — the old error path, word for word. */
+      if (!anyOk) throw new Error(why || t('wk.saveFailed'));
+
+      /* SOME WENT AND SOME DID NOT, which is the one outcome that has to be
+         said loudly: the row has left the to-do list on the strength of the
+         record that landed, so a plot that was refused is work nobody is
+         going to be asked for again. It names the plot. */
+      if (failed.length) {
+        linger = 6000;
+        setToast(t('wk.plotNotSaved', { plot: failed.join(', ') }));
+      } else {
+        /* The job went in but the pictures did not — the office has photos
+           switched off, or this database has not had the migration run over
+           it. Said out loud rather than swallowed: a worker who photographed
+           the work and is told only "saved" will believe the picture is on
+           the record, and find out months later that it never was. */
+        if (anyDropped) linger = 5000;
+        const plot = want.join(', ');
+        setToast(anyDropped ? t('wk.doneNoPhotos', { plot })
+               : !anyLive   ? t('wk.doneOffline', { plot })
+                            : t('wk.doneSaved', { plot }));
+      }
       // Only once they are somewhere else — on the record, or in the queued
       // job — is it safe to stop holding them here.
       if (mine.length) dropAllPhotos(task.id);
+      dropPick(task.id);
       await refreshPending();
-      if (!queued) await reload();
+      if (anyLive) await reload();
     } catch (e) {
       setToast((e && e.message) || t('wk.saveFailed'));
     } finally {
       setBusy(null);
       setTimeout(() => setToast(null), linger);
     }
-  }, [plots, source, today, week, month, worker, t, refreshPending, reload, photos, dropAllPhotos]);
+  }, [plots, source, today, week, month, worker, t, refreshPending, reload,
+      photos, dropAllPhotos, plotsFor, dropPick]);
 
   /* Start does both: it begins the walk AND puts the phone away. Pressing two
      buttons to do one thing is two chances to press only the first, and the
@@ -512,6 +581,13 @@ export default function WorkerTasks() {
                      and a repair with no reason on it is the same mistake
                      made twice. */
                   sentBack={task.sentBack || null}
+                  /* *"ada buat B3-R?"* — asked ON the row, because the row is
+                     the office's row and the replant is a plot it may also
+                     have been done on. Only ever handed over where the row
+                     carries one, so an ordinary row is the row it always
+                     was. */
+                  picked={plotsFor(task)}
+                  onTogglePlot={(name) => togglePlot(task, name)}
                   onMap={mayGps ? () => setMapOpen(true) : null}
                   onPhoto={mayPhotos ? () => askForPhoto(task) : null}
                   onDropPhoto={(i) => dropPhoto(task.id, i)}
@@ -565,6 +641,19 @@ export default function WorkerTasks() {
                       {task.chemical && (
                         <div className="text-[11px] font-bold text-slate-400 mt-0.5 truncate">
                           {task.chemical}
+                        </div>
+                      )}
+                      {/* WHICH PLOTS THIS ACTUALLY RECORDED. The heading is
+                          the office's plot, and on a row that carried a
+                          replant the record behind it may name the replant
+                          instead — or only the parent, with the replant left
+                          undone and the row gone off the to-do list either
+                          way. Both of those are things somebody has to be
+                          able to see, so the row says it rather than letting
+                          the heading stand for an answer it did not give. */}
+                      {task.on && (
+                        <div className="text-[11px] font-black text-emerald-700 mt-0.5 truncate">
+                          {t('wk.recordedOn', { plots: task.on.join(', ') })}
                         </div>
                       )}
                       {/* Somebody ELSE's record on this plot was sent back.

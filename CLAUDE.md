@@ -611,10 +611,11 @@ that ground, and the replant IS that ground's seedlings moved.
 
 Four things in it:
 
-- **IT IS A ROW OF ITS OWN, never a change to the parent's** — and that one
-  decision is points 1 to 4 together. Two rows, ticked independently,
-  `splitDone` answering each by its own records, each `complete()` writing
-  its own `nops_maint_field_records` row, each verified on its own id.
+- **IT IS A CHOICE ON THE PARENT'S ROW, never a row of its own** — see the
+  sub-section below, which is the office taking the first answer back the day
+  they saw it. Points 1 to 4 are given by the row's chips at the moment the
+  work is recorded, and one press writes **a record per plot ticked**, each
+  verified on its own id.
 - **THE PARENT'S TICK DECIDES, never the parent's seedlings.** Point 1 is a
   parent with nothing left standing — *B3不做了 因为要cull了* — so a rule
   that asked the parent for stock would refuse the very case they opened
@@ -661,19 +662,81 @@ step: its plot picker is `shared_plots` filtered by permission, not the
 schedule, so it has offered B3-R since the day Seedling Stock had it. The
 worker's view was the one that reads a plan.
 
-**A DERIVED ROW SAYS WHERE IT CAME FROM** (`task.replantOf`, drawn as *from
-B3*). A plot that was not on the list yesterday, with nothing on it to read,
-is the fault this file keeps finding.
-
-`tests/a_replant_is_its_own_row_to_tick.cjs` is 31 checks and **12 fail on
-the previous code**, the headline ones being the office's own 1 and 3. Two of
-its checks had to be rewritten after the first run, and both are the shape to
-watch for: one compared two counts that are equal whatever the rule does, and
-one was written as `cond || JSON.stringify(...)` — **a failure message is a
-non-empty string, so that check could never fail at all.**
-
 **Nothing to run in the database.** The whole of this is on the phone;
 `worker_plot_batches` and the boundary were already there.
+
+#### AND FOUR ROWS STAY FOUR ROWS: *ada buat B3-R?*
+
+It shipped as a ROW per replant, and the office took that back the day they
+saw it: *"我不要四行变八行 原本几行就几行 但是里面有选项 ada buat B3-R?"*.
+
+**THEY ARE RIGHT ABOUT THE SCREEN, and the argument for two rows was about
+the DATA.** A worker is handed a list and works down it, so doubling its
+length to ask a question about one plot is that question asked in the most
+expensive place on the phone — and the row it doubles is the row the office
+keyed, which is what the list is supposed to be. So the row stays the
+office's and **carries** the replant: `periodTasks` hangs it on the parent's
+rows as `task.replants` rather than pushing rows of its own, the card draws a
+chip per plot under the office's own question, and **one press writes a record
+per plot ticked.**
+
+**POINT 4 SURVIVES BY CONSTRUCTION, which is the whole reason the chips write
+per plot rather than writing one record naming two plots.** `setVerified`
+writes `.eq('id', id)` and the Verify Hub is a flat per-RECORD list, so two
+records are two cards and two approvals — exactly as two rows were.
+
+**THE FOUR ANSWERS MOVED OUT OF `splitDone` AND INTO TWO PURE FUNCTIONS**,
+`plotsChosen` and `togglePlotPick`, which live in `workerTasks.js` beside it
+rather than in the card — points 1 to 3 are now a property of the chips, so
+that is where the test has to be able to drive them.
+
+Six things in it, and four are rules this file already has:
+
+- **ABSENT IS THE OFFICE'S OWN PLOT ALONE.** A worker who never reads the
+  chips records what the schedule asked for, which is exactly what this
+  screen did before the question existed — so a replant is never recorded
+  because somebody did not notice a new control, and an ordinary row is the
+  row it always was with nothing extra on it.
+- **ONE CHIP MUST ALWAYS BE ON.** A row recorded for no plot at all is a
+  swipe that writes nothing, and the swipe is the gesture this whole screen
+  is worked with. So unticking the last one is refused, and *B3-R only* is
+  two taps in either order.
+- **A ROW ANSWERED ON THE REPLANT ONLY MUST NOT COME BACK.** `answers` is
+  widened to `plotsOfTask`, which is the same list the chips offer — so the
+  question the screen asks and the question *is this row finished* cannot
+  come to disagree. Without it the office's own point 1 leaves the row on
+  the list and the job is done twice, which is the one failure this screen
+  must not have.
+- **THE WALK AND THE PICTURES GO ON EVERY RECORD OF THE PRESS.** One walk
+  really did cover both plots, so splitting it would be inventing a division
+  nobody made — and **nothing in either repository sums `gps_distance_m`
+  across records**, which was checked rather than assumed: every reader shows
+  it per record. The same walk on two records is two true statements.
+- **A PLOT REFUSED WHILE ANOTHER LANDED IS SAID OUT LOUD** (`wk.plotNotSaved`,
+  six seconds). The row has left the to-do list on the strength of the record
+  that went, so nothing will ask for the other again.
+- **A HALF-REMOVAL WOULD HAVE LEFT A BADGE NOTHING CAN SET.** `task.replantOf`
+  and `wk.replantOf` were the derived row's own mark; there are no derived
+  rows, so both are gone and the test asserts their ABSENCE.
+
+**WHAT IT COSTS, and it is the price of the layout rather than an oversight:
+the row leaves the to-do list as soon as ANYTHING answers it.** So a worker
+who records B3 today and means to do B3-R tomorrow has no door back — with
+two rows there was one. It is not silent: the completed row NAMES the plots
+actually recorded (`on`), so the gap can be seen, and the FC Portal can
+record the replant at any time, its picker being `shared_plots` and not the
+schedule.
+
+`tests/a_replant_is_a_choice_on_the_row.cjs` is 54 checks and **49 fail on
+the previous build**, the headline one in the office's own words: *B3-R
+standing does NOT make it eight rows → got 8*. It drives the shipped
+`periodTasks`, the shipped chip rules and the shipped `splitDone`, and its
+`onOf` helper is there because the first run **took the harness down** on a
+`.on.join` against a previous-code row that carries no `on` — the trap its
+own header warns about, met inside the file that warns about it.
+
+**Nothing to run in the database**, and nothing to bump: this repository is
+built by CI, so there is no `?v=` on anything here.
 
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
