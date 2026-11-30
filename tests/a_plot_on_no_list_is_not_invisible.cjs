@@ -62,8 +62,8 @@ const code = [
      fail-open rule. a_transplant_waits_for_verify.cjs drives the gate. */
   'async function loadTransplantSignoffs() { return null; }',
   /* The office flow-date rule (Settings), lifted; its read is stubbed. */
-  (SRC.indexOf('const _tfIso') >= 0 ? SRC.slice(SRC.indexOf('const _tfIso'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
-  'async function loadFlowRule() { return globalThis.__rule || { all: TRANSPLANT_FLOW_FROM, months: {} }; }',
+  (SRC.indexOf('const TF_FROM_DAY') >= 0 ? SRC.slice(SRC.indexOf('const TF_FROM_DAY'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
+  'async function loadFlowRule() { if (globalThis.__rule) return globalThis.__rule; const d = new Date().toLocaleDateString("en-CA"); const [y, m] = d.slice(0, 7).split("-").map(Number); const nx = (m === 12 ? y + 1 : y) + "-" + String(m === 12 ? 1 : m + 1).padStart(2, "0"); const wide = { from: "2026-08-25", to: "2999-12-31" }; return { fromDay: 26, toDay: 25, months: { [d.slice(0, 7)]: wide, [nx]: wide } }; }',
   grab(SRC, 'export async function ', 'loadTransplantingSince'),
 ].join('\n');
 
