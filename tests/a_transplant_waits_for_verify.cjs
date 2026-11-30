@@ -115,7 +115,7 @@ const plots = (rows) => rows.map((p) => p.plot + ':' + p.qty).sort();
      [{ from: '2026-10-26', to: '2026-11-25' }, { from: '2026-12-26', to: '2027-01-25' }],
      'a month with nothing saved is the 26th of last month to the 25th');
   is(vm.runInContext("[tfCurrent({ fromDay: 26, toDay: 25, months: {} }, '2026-11-30').ym, tfCurrent({ fromDay: 26, toDay: 25, months: {} }, '2026-11-20').ym]", ctx),
-     ['2026-12', '2026-11'], '30 Nov is in December window, 20 Nov in November');
+     ['2026-11', '2026-11'], 'the board is the calendar month: 30 Nov and 20 Nov are both November (U21, 20 Nov)');
   is(vm.runInContext("[tfParse(''), tfParse(JSON.stringify({all:'2026-08-25'}))]", ctx),
      [{ fromDay: 26, toDay: 25, months: {} }, { fromDay: 26, toDay: 25, months: {} }],
      'nothing saved, or the earlier one-date row, is the 26th to the 25th');

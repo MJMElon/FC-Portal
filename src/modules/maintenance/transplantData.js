@@ -195,16 +195,12 @@ export function tfWindow(rule, ym) {
   const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
   return { from: _tfOn(py, pm, (rule && rule.fromDay) || TF_FROM_DAY), to: _tfOn(y, m, (rule && rule.toDay) || TF_TO_DAY) };
 }
-/** The window today falls in: this month's, else next month's, else this month's. */
+/** The window of the calendar month today is in. The office: "U21是11月20种
+ *  的啊" -- on 30 Nov it is still November, so the board is November window
+ *  (26 Oct to 25 Nov), never December because the 25th has passed. */
 export function tfCurrent(rule, today) {
   const d = today || new Date().toLocaleDateString('en-CA');
   const ym = d.slice(0, 7);
-  const [y, m] = ym.split('-').map(Number);
-  const next = (m === 12 ? y + 1 : y) + '-' + String(m === 12 ? 1 : m + 1).padStart(2, '0');
-  for (const k of [ym, next]) {
-    const w = tfWindow(rule, k);
-    if (d >= w.from && d <= w.to) return { ym: k, ...w };
-  }
   return { ym, ...tfWindow(rule, ym) };
 }
 let _tfRule = { fromDay: TF_FROM_DAY, toDay: TF_TO_DAY, months: {} };
