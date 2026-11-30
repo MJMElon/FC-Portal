@@ -77,6 +77,9 @@ vm.runInContext([
   /* The sign-off read is stubbed: no answer gates nothing, which is the
      fail-open rule. a_transplant_waits_for_verify.cjs drives the gate. */
   'async function loadTransplantSignoffs() { return null; }',
+  /* The office flow-date rule (Settings), lifted; its read is stubbed. */
+  (DATA.indexOf('const _tfIso') >= 0 ? DATA.slice(DATA.indexOf('const _tfIso'), DATA.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
+  'async function loadFlowRule() { return globalThis.__rule || { all: TRANSPLANT_FLOW_FROM, months: {} }; }',
   grab(DATA, 'export async function ', 'loadTransplantingSince'),
   ';globalThis.__load = loadTransplantingSince;',
 ].join('\n'), dctx);
