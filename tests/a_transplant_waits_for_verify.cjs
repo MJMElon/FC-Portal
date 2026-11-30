@@ -66,6 +66,9 @@ vm.runInContext([
   grab('function ', 'logDate'),
   parts.loadSig || 'async function loadTransplantSignoffs(){return null;}',
   parts.sigs || '', parts.signed || 'function transplantRowSigned(){return true;}',
+  /* The office flow-date rule (Settings), lifted; its read is stubbed. */
+  (SRC.indexOf('const _tfIso') >= 0 ? SRC.slice(SRC.indexOf('const _tfIso'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
+  'async function loadFlowRule() { return globalThis.__rule || { all: TRANSPLANT_FLOW_FROM, months: {} }; }',
   grab('export async function ', 'loadTransplantingSince'),
   ';globalThis.__f = loadTransplantingSince;',
 ].join('\n'), ctx);
@@ -97,6 +100,18 @@ const plots = (rows) => rows.map((p) => p.plot + ':' + p.qty).sort();
   console.log('\n-- 5 - A SIGN-OFF LIST THAT CANNOT BE READ GATES NOTHING --');
   STAGES = []; ROWV = []; REFUSE = true;
   is(plots(await load(MINE)), ['B11:3303', 'B2:3164', 'B3:900'], 'refused read: everything shows, as before the gate');
+
+  console.log('\n-- 6 - THE FLOW DATE IS THE OFFICE SETTING, PER MONTH --');
+  // "这个部分放去setting ... 全部月份都改 还是一次而已": a month of its own wins.
+  is(vm.runInContext('typeof tfFloorFor', ctx), 'function', 'the shipped reader carries the per-month rule');
+  ctx.__rule = { all: '2026-08-25', months: { '2026-10': '2026-10-05' } };
+  is(plots(await load(MINE)), ['B11:3303'], 'October held to 5 Oct: B2 (2 Oct) and B3 (4 Oct) stay off, B11 flows in');
+  ctx.__rule = { all: '2026-10-20', months: {} };
+  is(plots(await load(MINE)), ['B11:135'], 'all months from 20 Oct: only the 24 Oct delivery of B11 is left');
+  is(vm.runInContext("[tfParse(''), tfParse('{bad'), tfParse(JSON.stringify({all:'2026-09-01',months:{'2026-11':'2026-11-10','x':'y'}}))]", ctx),
+     [{ all: '2026-08-25', months: {} }, { all: '2026-08-25', months: {} }, { all: '2026-09-01', months: { '2026-11': '2026-11-10' } }],
+     'nothing saved or unreadable is the built-in 25 Aug; a bad month key is dropped');
+  ctx.__rule = null;
 
   console.log(failed ? '\nFAILED (' + failed + ')' : '\nall green');
   process.exit(failed ? 1 : 0);

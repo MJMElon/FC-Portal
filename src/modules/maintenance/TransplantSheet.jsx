@@ -3,7 +3,8 @@ import { useLang } from '../../context/LanguageContext.jsx';
 import Icon from '../../components/Icon.jsx';
 import { monthLabelOf } from './schedule.js';
 import {
-  TRANSPLANT_FLOW_FROM,
+  flowRule,
+  tfEarliest,
   asksDate,
   TRANSPLANT_JOBS,
   TRANSPLANT_SETUP_NEEDED,
@@ -236,7 +237,7 @@ export default function TransplantSheet({ nursery, month, plotNames, workers, st
                   record saved here is paid in. */}
               {(plot
                 ? [nursery, month, row ? t('tp.nPlanted', { n: num(row.qty) }) : null]
-                : [nursery, t('tp.since', { d: plantedOn(TRANSPLANT_FLOW_FROM) })]
+                : [nursery, t('tp.since', { d: plantedOn(flowRule().all) })]
               ).filter(Boolean).join(' · ')}
             </div>
           </div>
@@ -288,7 +289,7 @@ function Notice({ text }) {
 /** Every plot the report says was transplanted this month. */
 function PlotList({ rows, records, recordOf, onPick, t }) {
   if (!rows.length) {
-    return <Notice text={t('tp.nothingSince', { d: plantedOn(TRANSPLANT_FLOW_FROM) })} />;
+    return <Notice text={t('tp.nothingSince', { d: plantedOn(flowRule().all) })} />;
   }
   /* Unfinished first, newest of those at the top; everything finished below.
      The list no longer empties at the end of a month, so without this a plot
@@ -643,7 +644,7 @@ function JobForm({ job, row, workers, existing, prior, mayEdit, today, onSave, t
         </label>
         <input
           type="date" value={date} readOnly={locked} disabled={locked}
-          min={TRANSPLANT_FLOW_FROM} max={today}
+          min={tfEarliest(flowRule())} max={today}
           onChange={(e) => setDate(e.target.value)}
           className={`w-full border rounded-xl px-3 py-2.5 text-sm font-black outline-none ${
             locked ? 'bg-slate-50 border-slate-200 text-slate-500'

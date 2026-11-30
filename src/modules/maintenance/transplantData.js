@@ -156,6 +156,50 @@ const plotKey = (v) => String(v == null ? '' : v).trim().toUpperCase().replace(/
  */
 export const TRANSPLANT_FLOW_FROM = '2026-08-25';
 
+/* ── THE FLOW DATE IS THE OFFICE'S NOW ───────────────────────────────────
+   The office moved it onto Work Maintenance -> Settings: "这个部分放去setting
+   我要直接在里面调整日期 每次调整都要问我是全部月份都改 还是一次而已".
+   One nops_maint_config row, `transplant_flow_from`, txt_value JSON
+     { "all": "2026-08-25", "months": { "2026-11": "2026-11-10" } }
+   A Transplanted row dated in month M flows when its day is on or after
+   months[M], else `all`. SHARED RULE: tfFloorFor in the office
+   plot_maintenance_script.js is the other copy; change one, change the other.
+   A row that cannot be read is the built-in date, so nothing moves until the
+   office saves (fail open). */
+const _tfIso = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+export function tfParse(txt) {
+  let o = null;
+  try { o = txt ? JSON.parse(txt) : null; } catch (_) { o = _tfIso(txt) ? { all: txt } : null; }
+  const out = { all: TRANSPLANT_FLOW_FROM, months: {} };
+  if (o && _tfIso(o.all)) out.all = o.all;
+  if (o && o.months && typeof o.months === 'object') {
+    Object.keys(o.months).forEach((m) => {
+      if (/^\d{4}-\d{2}$/.test(m) && _tfIso(o.months[m])) out.months[m] = o.months[m];
+    });
+  }
+  return out;
+}
+/** The day a row dated `day` has to be on or after to flow. */
+export function tfFloorFor(rule, day) {
+  const m = String(day || '').slice(0, 7);
+  return (rule && rule.months && rule.months[m]) || (rule && rule.all) || TRANSPLANT_FLOW_FROM;
+}
+/** The earliest floor of all, what a read has to start from. */
+export function tfEarliest(rule) {
+  return [rule.all, ...Object.values(rule.months || {})].sort()[0] || TRANSPLANT_FLOW_FROM;
+}
+let _tfRule = { all: TRANSPLANT_FLOW_FROM, months: {} };
+/** The rule as last read, for a screen that has to SAY the date. */
+export function flowRule() { return _tfRule; }
+export async function loadFlowRule() {
+  try {
+    const { data, error } = await supabase.from('nops_maint_config')
+      .select('key, txt_value').eq('key', 'transplant_flow_from');
+    if (!error) _tfRule = tfParse(data && data[0] && data[0].txt_value);
+  } catch (_) { /* the built-in date stands */ }
+  return _tfRule;
+}
+
 /**
  * When the job form starts asking for the date the work was done.
  *
@@ -249,7 +293,11 @@ export function transplantRowSigned(r, sig) {
   return sig.stage.has(b) || sig.rows.has(b + '::' + plotKey(r.plot_name));
 }
 
-export async function loadTransplantingSince(plotNames, from = TRANSPLANT_FLOW_FROM, knownPlots) {
+export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
+  /* No `from` given is the office's own rule (loadFlowRule); a caller that
+     names a date gets exactly that date, as before. */
+  const rule = fromArg ? { all: fromArg, months: {} } : await loadFlowRule();
+  const from = fromArg || tfEarliest(rule);
   const allowed = new Set((plotNames || []).map(plotKey));
   if (!allowed.size) return [];
   /* A PLOT SEEDLING STOCK CANNOT PLACE MUST NOT VANISH.
@@ -288,7 +336,7 @@ export async function loadTransplantingSince(plotNames, from = TRANSPLANT_FLOW_F
     if (!allowed.has(k) && !unplaced) return;
     const when = logDate(r);
     // Undated by every rule: it cannot be placed, so it is not placed.
-    if (!when || when < from) return;
+    if (!when || when < tfFloorFor(rule, when)) return;
     const qty = Math.abs(Number(r.quantity_change || 0));
     if (!qty) return;
     const cur = byPlot.get(k)
@@ -352,7 +400,7 @@ export async function loadTransplantRecords(nursery) {
   const { data, error } = await supabase
     .from(TABLE)
     .select('*')
-    .gte('work_date', TRANSPLANT_FLOW_FROM)
+    .gte('work_date', tfEarliest(await loadFlowRule()))
     .order('plot_name');
   if (error) {
     if (missingTable(error)) throw new Error(TRANSPLANT_SETUP_NEEDED);
