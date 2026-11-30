@@ -44,6 +44,8 @@ import {
   markSealsOnDO,
   fetchSealsOnDO,
   resetUnsynced,
+  resetScansOnServer,
+  broadcastReset,
   commitScans,
   scanQueueCounts,
   sealsAlreadyOnDO,
@@ -416,19 +418,45 @@ export default function ScanModule() {
     }).catch(() => {/* stay with localStorage */});
   }
 
-  /* RESET TAKES BACK WHAT THIS PHONE HAS NOT SYNCED, and only that.
-     Once Sync has sent a scan it is in the cloud and is not the phone's to
-     take back, so nothing on the server changes here and no line is needed:
-     the queued scans of this order leave the outbox and the same seals come
-     off the phone. A seal on a DO is a real collection and stays. */
+  /* RESET CLEARS THIS PHONE'S SCANS THAT HAVE NO DO YET, and only those.
+     Scans go up the moment there is a line, so they are in two places:
+     still queued (taken out of the outbox, no line needed), and already in
+     the cloud (deleted by the server, which needs a line and never touches
+     a row on a DO). A seal on a DO is a real collection and stays.
+
+     A DO of this order still waiting to send is refused first: its seals
+     are on the phone's DO but the server does not know it yet, so the
+     server would read them as free to delete. */
   async function resetMyScans() {
     const a = activeRef.current;
     if (!a) return { ok: false };
     const me = pointRef.current;
+    const ids = a.memberIds || [a.id];
     try {
-      const keep = new Set(sealsAlreadyOnDO(progressRef.current[a.id] || defaultProgress()).map(barcodeKey));
-      const codes = await resetUnsynced(a.memberIds || [a.id], keep);
-      if (!codes.length) {
+      const cur0 = progressRef.current[a.id] || defaultProgress();
+      const keep = new Set(sealsAlreadyOnDO(cur0).map(barcodeKey));
+      const pointOf = cur0.pointOf || {};
+      const mine = (cur0.seen || []).map(barcodeKey).filter((c) => c && pointOf[c] === me.id && !keep.has(c));
+      const codes = await resetUnsynced(ids, keep);
+      const queued = new Set(codes);
+      const sentMine = mine.filter((c) => !queued.has(c));
+      let serverN = 0;
+      if (sentMine.length) {
+        if (!navigator.onLine) {
+          const msg = t('scan.resetNeedsLine', { n: numText(sentMine.length) });
+          if (!codes.length) { flash(msg, 'warn'); return { ok: false, msg }; }
+          flash(msg, 'warn');
+        } else if (a.al_number && queuedDOALs().has(a.al_number)) {
+          const msg = t('scan.resetDOWaiting');
+          if (!codes.length) { flash(msg, 'warn'); return { ok: false, msg }; }
+          flash(msg, 'warn');
+        } else {
+          serverN = await resetScansOnServer(ids, me.id);
+          broadcastReset(realtimeChannelRef.current, { point: me.id });
+        }
+      }
+      const cleared = new Set([...codes, ...(serverN ? sentMine : [])]);
+      if (!cleared.size) {
         const msg = t('scan.resetNothingUnsynced');
         flash(msg, 'warn');
         refreshUnsynced(a);
@@ -436,7 +464,7 @@ export default function ScanModule() {
       }
       let dropped = 0;
       setProgress((prev) => {
-        const res = resetPoint(prev[a.id] || defaultProgress(), codes, a.qty);
+        const res = resetPoint(prev[a.id] || defaultProgress(), [...cleared], a.qty);
         dropped = res.dropped.length;
         const map = { ...prev, [a.id]: res.progress };
         seenRef.current = new Set(res.progress.seen || []);
@@ -444,9 +472,10 @@ export default function ScanModule() {
         return map;
       });
       refreshUnsynced(a);
+      if (serverN && navigator.onLine) pullServerScans(a.id, ids);
       lastCodeRef.current = '';
       setLastInfo({ key: 'scan.waitingFirst' });
-      const total = Math.max(codes.length, dropped);
+      const total = Math.max(cleared.size, dropped);
       flash(t('scan.resetDone', { n: numText(total), name: me.name }), 'done');
       return { ok: true, n: total };
     } catch (e) {
@@ -604,10 +633,18 @@ export default function ScanModule() {
 
       seenRef.current.add(code);
 
-      /* Kept on the phone until Sync -- see saveScanRecord. The count of
-         what is not synced yet is what Reset may clear. */
+      /* Sent at once when there is a line, so the office seal log goes
+         green straight away; with none it waits in the outbox -- see
+         saveScanRecord. A seal the server refused (the order full across
+         every scan point) is taken back off this phone by reading the
+         order again. */
       saveScanRecord(a.id, a.al_number, code, typed, { id: pointRef.current.id, name: pointRef.current.name })
         .then(() => refreshUnsynced(a))
+        .then(() => (navigator.onLine ? flushScanRecords() : null))
+        .then((r) => {
+          refreshUnsynced(a);
+          if (r && r.dropped) pullServerScans(a.id, a.memberIds || [a.id], true);
+        })
         .catch(() => {});
 
       // Does this seal already belong to a DIFFERENT order? Scanning stays
@@ -1199,7 +1236,14 @@ function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs,
      itself and says so if there is nothing. */
   const unsynced = queue ? queue.open : null;
   const sending = queue ? queue.sending : 0;
-  const myCount = unsynced === null ? 1 : unsynced;
+  /* What Reset can clear: this phone's own seals not yet on a DO, uploaded
+     or not. */
+  const myCount = (() => {
+    if (!consent || !point) return 0;
+    const onDO = new Set(sealsAlreadyOnDO(consent).map(barcodeKey));
+    const pointOf = consent.pointOf || {};
+    return (consent.seen || []).map(barcodeKey).filter((c) => c && pointOf[c] === point.id && !onDO.has(c)).length;
+  })();
   /* What THIS phone's DO will carry: its own seals not yet on a DO, and the
      earlier ones that name no point. Never the other place's. */
   const myToIssue = point ? sealsMineForDO(consent, point.id).length : 0;
@@ -1740,7 +1784,7 @@ function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs,
             <div className="flex flex-col gap-2">
               <button type="button" data-reset-mine disabled={resetBusy || !myCount} onClick={() => doReset(false)}
                 className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white font-mono text-xs font-bold uppercase tracking-wider rounded-xl py-3">
-                {unsynced === null ? t('scan.resetMine') : t('scan.resetMineBtn', { n: numText(myCount) })}
+                {t('scan.resetMineBtn', { n: numText(myCount) })}
               </button>
               <button type="button" disabled={resetBusy} onClick={() => setResetOpen(false)}
                 className="w-full border border-[#243244] text-slate-300 font-mono text-xs uppercase tracking-wider rounded-xl py-3">
