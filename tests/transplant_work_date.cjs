@@ -95,7 +95,7 @@ const prevDay = (iso) => {
             /type="date"[\s\S]{0,120}readOnly=\{locked\}/.test(sheet));
   checkTrue('…and bounded to the window the sheet can read back, so a date '
           + 'that would hide the record cannot be keyed',
-            /min=\{tfEarliest\(flowRule\(\)\)\} max=\{today\}/.test(sheet));
+            /min=\{flowWindow\(\)\.from\} max=\{today\}/.test(sheet));
   checkTrue('the month it will be paid in is PRINTED, not left to be worked out',
             /t\('tp\.paidIn', \{ m: monthLabelOf\(date\) \}\)/.test(sheet));
   checkTrue('…and flagged when it is not this month',

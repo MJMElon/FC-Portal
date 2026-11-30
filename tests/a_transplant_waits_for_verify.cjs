@@ -67,8 +67,8 @@ vm.runInContext([
   parts.loadSig || 'async function loadTransplantSignoffs(){return null;}',
   parts.sigs || '', parts.signed || 'function transplantRowSigned(){return true;}',
   /* The office flow-date rule (Settings), lifted; its read is stubbed. */
-  (SRC.indexOf('const _tfIso') >= 0 ? SRC.slice(SRC.indexOf('const _tfIso'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
-  'async function loadFlowRule() { return globalThis.__rule || { all: TRANSPLANT_FLOW_FROM, months: {} }; }',
+  (SRC.indexOf('const TF_FROM_DAY') >= 0 ? SRC.slice(SRC.indexOf('const TF_FROM_DAY'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
+  'async function loadFlowRule() { if (globalThis.__rule) return globalThis.__rule; const d = new Date().toLocaleDateString("en-CA"); const [y, m] = d.slice(0, 7).split("-").map(Number); const nx = (m === 12 ? y + 1 : y) + "-" + String(m === 12 ? 1 : m + 1).padStart(2, "0"); const wide = { from: "2026-08-25", to: "2999-12-31" }; return { fromDay: 26, toDay: 25, months: { [d.slice(0, 7)]: wide, [nx]: wide } }; }',
   grab('export async function ', 'loadTransplantingSince'),
   ';globalThis.__f = loadTransplantingSince;',
 ].join('\n'), ctx);
@@ -101,16 +101,24 @@ const plots = (rows) => rows.map((p) => p.plot + ':' + p.qty).sort();
   STAGES = []; ROWV = []; REFUSE = true;
   is(plots(await load(MINE)), ['B11:3303', 'B2:3164', 'B3:900'], 'refused read: everything shows, as before the gate');
 
-  console.log('\n-- 6 - THE FLOW DATE IS THE OFFICE SETTING, PER MONTH --');
-  // "这个部分放去setting ... 全部月份都改 还是一次而已": a month of its own wins.
-  is(vm.runInContext('typeof tfFloorFor', ctx), 'function', 'the shipped reader carries the per-month rule');
-  ctx.__rule = { all: '2026-08-25', months: { '2026-10': '2026-10-05' } };
-  is(plots(await load(MINE)), ['B11:3303'], 'October held to 5 Oct: B2 (2 Oct) and B3 (4 Oct) stay off, B11 flows in');
-  ctx.__rule = { all: '2026-10-20', months: {} };
-  is(plots(await load(MINE)), ['B11:135'], 'all months from 20 Oct: only the 24 Oct delivery of B11 is left');
-  is(vm.runInContext("[tfParse(''), tfParse('{bad'), tfParse(JSON.stringify({all:'2026-09-01',months:{'2026-11':'2026-11-10','x':'y'}}))]", ctx),
-     [{ all: '2026-08-25', months: {} }, { all: '2026-08-25', months: {} }, { all: '2026-09-01', months: { '2026-11': '2026-11-10' } }],
-     'nothing saved or unreadable is the built-in 25 Aug; a bad month key is dropped');
+  console.log('\n-- 6 - ONE WINDOW A MONTH, AND THE BOARD IS THE CURRENT ONE --');
+  // "每个月就每个月的 不要一直用8月 ... from last month xx to this month date xx"
+  is(vm.runInContext('typeof tfCurrent', ctx), 'function', 'the shipped reader carries the window rule');
+  // The window set on the month today is in (and the month after, so the date this runs on does not matter).
+  const today = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  const [ty, tm] = today.split('-').map(Number);
+  const nextYm = (tm === 12 ? ty + 1 : ty) + '-' + String(tm === 12 ? 1 : tm + 1).padStart(2, '0');
+  const oct = { from: '2026-10-03', to: '2026-10-20' };
+  ctx.__rule = { fromDay: 26, toDay: 25, months: { [today]: oct, [nextYm]: oct } };
+  is(plots(await load(MINE)), ['B11:3168', 'B3:900'], 'the window 3 Oct to 20 Oct: B2 (2 Oct) and B11 271 (24 Oct) stay off');
+  is(vm.runInContext("[tfWindow({ fromDay: 26, toDay: 25, months: {} }, '2026-11'), tfWindow({ fromDay: 26, toDay: 25, months: {} }, '2027-01')]", ctx),
+     [{ from: '2026-10-26', to: '2026-11-25' }, { from: '2026-12-26', to: '2027-01-25' }],
+     'a month with nothing saved is the 26th of last month to the 25th');
+  is(vm.runInContext("[tfCurrent({ fromDay: 26, toDay: 25, months: {} }, '2026-11-30').ym, tfCurrent({ fromDay: 26, toDay: 25, months: {} }, '2026-11-20').ym]", ctx),
+     ['2026-12', '2026-11'], '30 Nov is in December window, 20 Nov in November');
+  is(vm.runInContext("[tfParse(''), tfParse(JSON.stringify({all:'2026-08-25'}))]", ctx),
+     [{ fromDay: 26, toDay: 25, months: {} }, { fromDay: 26, toDay: 25, months: {} }],
+     'nothing saved, or the earlier one-date row, is the 26th to the 25th');
   ctx.__rule = null;
 
   console.log(failed ? '\nFAILED (' + failed + ')' : '\nall green');
