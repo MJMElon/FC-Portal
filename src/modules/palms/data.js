@@ -29,7 +29,7 @@ export const ACTIVITIES = [
   { n: 2, name: 'Tunggu buat culling', mShort: 'Tunggu culling', short: 'Tunggu cull', days: 3 },
   { n: 3, name: 'Culling', mShort: 'Culling', short: 'Culling', days: 2 },
   { n: 4, name: 'Membersih', mShort: 'Membersih', short: 'Membersih', days: 1 },
-  { n: 5, name: 'Meracun secara selingan', mShort: 'Meracun selingan', short: 'Meracun', days: 1 },
+  { n: 5, name: 'Meracun secara rata', mShort: 'Meracun rata', short: 'Meracun', days: 1 },
   { n: 6, name: 'Angkat tanah', mShort: 'Angkat tanah', short: 'Angkat tanah', days: 5 },
   { n: 7, name: 'Isi polibeg', mShort: 'Isi polibeg', short: 'Isi polibeg', days: 5 },
   { n: 8, name: 'Lining', mShort: 'Lining', short: 'Lining', days: 2 },
