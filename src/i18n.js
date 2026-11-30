@@ -843,9 +843,13 @@ const en = {
   // ── Photos of the work ──
   'wk.showingCached': 'Showing the list this phone loaded {when}. Work still saves.',
   'wk.sentBack': 'Sent back — do this again',
-  /* A row derived from the parent plot's round, because the replant
-     appeared after the office keyed the schedule. */
-  'wk.replantOf': 'from {plot}',
+  /* Asked on the parent's row: a replant made after the schedule was keyed
+     has no row of its own to tick, and nothing is ticked until somebody
+     ticks it. */
+  'wk.whichPlots': 'Tick the plots you did',
+  'wk.tickPlotFirst': 'Tick the plot you did before finishing this job.',
+  'wk.recordedOn': 'recorded: {plots}',
+  'wk.plotNotSaved': '{plot} did NOT save. Tell the conductor — nothing will ask for this plot again.',
   'wk.sentBackNoReason': 'The conductor did not accept this record.',
   'wk.sentBackOther': 'Sent back to {who}',
   'wk.sentBackBy': 'Sent back by {name} — do this work again',
@@ -1768,7 +1772,10 @@ const ms = {
   // ── Gambar kerja ──
   'wk.showingCached': 'Menunjukkan senarai yang telefon ini muat {when}. Kerja tetap disimpan.',
   'wk.sentBack': 'Dihantar balik — buat semula',
-  'wk.replantOf': 'dari {plot}',
+  'wk.whichPlots': 'Tandakan plot yang ada buat',
+  'wk.tickPlotFirst': 'Tandakan plot yang ada buat dahulu.',
+  'wk.recordedOn': 'direkod: {plots}',
+  'wk.plotNotSaved': '{plot} TIDAK disimpan. Beritahu penyelia — plot ini tidak akan ditanya lagi.',
   'wk.sentBackNoReason': 'Penyelia tidak menerima rekod ini.',
   'wk.sentBackOther': 'Dihantar balik kepada {who}',
   'wk.sentBackBy': 'Dihantar balik oleh {name} — buat kerja ini semula',

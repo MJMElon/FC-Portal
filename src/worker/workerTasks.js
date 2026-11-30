@@ -54,11 +54,24 @@ export const idOf = (t) => `${t.workTypeKey}|${t.plot}|${t.chemical || ''}`;
  *
  * Four things in it:
  *
- * - **IT IS A ROW OF ITS OWN, never a change to the parent's.** That is
- *   points 1 to 4 in one decision: two rows, ticked independently, each
- *   writing its own `nops_maint_field_records` row, each verified on its own
- *   id by `setVerified`. Nothing else was needed for the conductor's two
- *   approvals.
+ * - **IT IS AN OPTION ON THE PARENT'S ROW, never a row of its own.** It WAS
+ *   a row of its own, and the office took that back the day they saw it:
+ *   *"我不要四行变八行 原本几行就几行 但是里面有选项 ada buat B3-R?"*. They
+ *   are right about the screen — a worker is handed a list and works down
+ *   it, so doubling its length to ask a question about one plot is that
+ *   question asked in the most expensive place on the phone. The row stays
+ *   the office's row and CARRIES the replant; the four answers are given on
+ *   the row at the moment the work is recorded, and one press writes **a
+ *   record per plot ticked**, which is what keeps point 4 — `setVerified`
+ *   is per record id, so two records are two cards and two approvals.
+ *
+ *   **WHAT IT COSTS, and it is the price of the layout they asked for:** the
+ *   row leaves the to-do list as soon as ANYTHING answers it. So a worker
+ *   who records B3 today and means to do B3-R tomorrow has no door back —
+ *   with two rows there was one. It is not silent: the completed row NAMES
+ *   the plots actually recorded (`on`), so the gap can be seen, and the FC
+ *   Portal can record the replant at any time, its picker being
+ *   `shared_plots` and not the schedule.
  * - **THE PARENT'S TICK DECIDES, never the parent's seedlings.** Point 1 is
  *   a parent with nothing left standing, so a rule that asked the parent for
  *   stock would refuse exactly the case the office opened with.
@@ -103,19 +116,26 @@ export function periodTasks(
     });
   });
 
-  /* The replants, after the schedule's own rows and off them — so a parent
-     the boundary filtered out carries nothing with it, and the sort below
-     puts each replant beside its parent whichever order they arrived in. */
+  /* The replants hang off the parent's rows rather than making rows of their
+     own — so a parent the boundary filtered out carries nothing with it, and
+     the list is exactly the length the office keyed.
+
+     ASKED PER WORK TYPE AND CHEMICAL, never per plot: a replant the office
+     HAS keyed has a row of its very own, and offering it here as well would
+     be the same job in two places on one screen. A row that is itself a
+     replant is never a parent either — `replantParent('B4-R2')` is B4, so
+     B4-R2 rides on B4's row and never on B4-R's. */
   (replantsStanding || []).forEach((rp) => {
     const parent = replantParent(rp);
     if (!parent) return;
-    /* A SNAPSHOT, so a derived row can never be another row's parent: B4-R2
-       takes B4's rounds and never B4-R's, whatever order they come in. */
-    out.slice().forEach((task) => {
+    const k = plotKey(rp);
+    out.forEach((task) => {
       if (plotKey(task.plot) !== parent) return;
-      const id = idOf({ workTypeKey: task.workTypeKey, plot: rp, chemical: task.chemical });
-      if (out.some((o) => o.id === id)) return;    // the office has keyed it
-      out.push({ ...task, id, plot: rp, replantOf: task.plot });
+      const keyed = out.some((o) => plotKey(o.plot) === k
+        && o.workTypeKey === task.workTypeKey
+        && String(o.chemical) === String(task.chemical));
+      if (keyed) return;                           // the office has keyed it
+      task.replants = (task.replants || []).concat(rp);
     });
   });
   /* Plot first, then the order the work types are declared in — which is the
@@ -133,15 +153,119 @@ export function periodTasks(
     || String(a.chemical).localeCompare(String(b.chemical)));
 }
 
-/** Does this record answer this task? The same match isDone makes. */
+/**
+ * Every plot one row may be recorded against: the office's own, then any
+ * replant the row is carrying.
+ *
+ * It is what the row's own chips offer AND what `answers` matches on, so the
+ * question the screen asks and the question "is this row finished" cannot
+ * come to disagree.
+ */
+export const plotsOfTask = (task) =>
+  [task && task.plot].concat((task && task.replants) || []).filter(Boolean);
+
+/**
+ * WHICH PLOTS A ROW WILL BE RECORDED FOR — the answer to *"ada buat B3-R?"*.
+ *
+ * Pure and out here rather than inside the card, so the test drives the REAL
+ * rule: the office's points 1 to 3 are now given by these chips rather than
+ * by two rows, so this is where those three answers live.
+ *
+ * `pick` is what the worker has tapped. **ON A ROW THAT ASKS THE QUESTION,
+ * NOTHING IS TICKED UNTIL SOMEBODY TICKS IT** — *"默认两个都不要打勾 有做才
+ * 打勾"*. The office settled this after both other defaults had been tried in
+ * one afternoon, and the reason their answer is the right one is that the
+ * other two both put a figure on a plot nobody had answered for: parent-only
+ * left the replant unrecorded whenever the chips went unread, and both-on
+ * recorded the replant whenever they went unread. Neither of those is a
+ * worker saying what they did. Unticked costs a tap and says nothing untrue.
+ *
+ * **A ROW WITH NO REPLANT IS NOT ASKED AND SO IS NEVER EMPTY.** It has no
+ * chips, so there is nothing for anybody to answer, and it records the plot
+ * the office keyed exactly as this screen always did. `offered.length < 2` is
+ * that test and it is the whole of the difference between the two kinds of
+ * row.
+ *
+ * A pick naming a plot the row does not offer — a replant that has stopped
+ * standing since it was tapped — is dropped rather than written to.
+ */
+export function plotsChosen(task, pick) {
+  const offered = plotsOfTask(task);
+  if (offered.length < 2) return offered;
+  return (pick || []).filter((p) => offered.indexOf(p) !== -1);
+}
+
+/**
+ * A row that asked which plots and has not been told.
+ *
+ * `complete` REFUSES one of these, which is the other half of the office's
+ * default: with nothing ticked there is nothing to write, and a swipe that
+ * writes nothing is the one thing the gesture this screen is worked with must
+ * never do. So it answers — the row says to tick a plot — rather than looking
+ * like an app that has stopped responding.
+ */
+export const needsPick = (task, pick) =>
+  plotsOfTask(task).length > 1 && plotsChosen(task, pick).length === 0;
+
+/**
+ * Tap a chip; answers the new pick.
+ *
+ * EVERY CHIP CAN BE UNTICKED, the last one included — that is the way back to
+ * the state the row starts in, and a tick that cannot be taken off is a
+ * mistake somebody cannot correct. What stops an empty row being recorded is
+ * `needsPick` at the save, not a chip that refuses to move.
+ *
+ * So the office's three answers are one tap each: B3 for B3 only, B3-R for
+ * B3-R only, both for both.
+ *
+ * Kept in the ROW'S OWN ORDER, so the chips do not reshuffle under the thumb
+ * and the records are written in the order they are read.
+ */
+export function togglePlotPick(task, pick, name) {
+  const offered = plotsOfTask(task);
+  if (offered.indexOf(name) === -1) return plotsChosen(task, pick);
+  const now = plotsChosen(task, pick).slice();
+  const at = now.indexOf(name);
+  if (at === -1) now.push(name);
+  else now.splice(at, 1);
+  return offered.filter((p) => now.indexOf(p) !== -1);
+}
+
+/**
+ * Does this record answer this task? The same match isDone makes — widened
+ * to the row's replants, because a row answered on B3-R ONLY (the office's
+ * point 1: B3 is about to be culled) must not come back on the list. A worker
+ * who is handed it again does the job twice, which is the one failure this
+ * screen must not have.
+ */
 function answers(r, task, week, month) {
   return r.work_type === task.workTypeKey
-    && r.plot_name === task.plot
+    && plotsOfTask(task).some((p) => r.plot_name === p)
     && (!task.chemical || !r.chemical || r.chemical === task.chemical
         || String(r.chemical).indexOf(task.chemical) !== -1)
     && (r.week_no ? r.week_no === week : weekOfDate(r.work_date) === week)
     && monthLabelOf(r.work_date) === month;
 }
+
+/**
+ * WHICH PLOTS WERE ACTUALLY RECORDED, on a row that carried a replant.
+ *
+ * The row says B3 and the record behind it may name B3-R, so without this the
+ * completed list claims work on ground nobody touched. The other direction is
+ * the one somebody has to be able to see: B3 recorded and B3-R not, on a row
+ * that has left the to-do list either way.
+ *
+ * A row carrying no replant is handed back UNTOUCHED — the plot is already on
+ * it, and a second copy of the same name under it is a line that says nothing.
+ */
+const recordedOn = (task, hits) => {
+  if (!task.replants || !task.replants.length) return task;
+  const on = [];
+  (hits || []).forEach((r) => {
+    if (r.plot_name && on.indexOf(r.plot_name) === -1) on.push(r.plot_name);
+  });
+  return on.length ? { ...task, on } : task;
+};
 
 /** Two names for the same person, compared the way a register spells them. */
 const sameName = (a, b) =>
@@ -186,16 +310,16 @@ export function splitDone(tasks, records, { week, month, me = null }) {
     if (!hits.length) { todo.push(task); return; }
 
     // Any record that was NOT sent back finishes the job, whoever made it.
-    if (hits.some((r) => !r.rejected_at)) { done.push(task); return; }
+    if (hits.some((r) => !r.rejected_at)) { done.push(recordedOn(task, hits)); return; }
 
     /* Everything matching was refused. Whose repair is it? */
     const mine = hits.find((r) => sameName(r.reported_by, me)
                                || sameName(r.worked_by, me));
     if (mine) {
-      todo.push({ ...task, sentBack: {
+      todo.push({ ...recordedOn(task, hits), sentBack: {
         by: mine.rejected_by || '', reason: mine.reject_reason || '', at: mine.rejected_at } });
     } else {
-      done.push({ ...task, sentBack: {
+      done.push({ ...recordedOn(task, hits), sentBack: {
         by: hits[0].rejected_by || '', reason: hits[0].reject_reason || '',
         at: hits[0].rejected_at, mine: false, who: hits[0].reported_by || '' } });
     }
