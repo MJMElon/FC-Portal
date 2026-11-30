@@ -692,15 +692,31 @@ that is where the test has to be able to drive them.
 
 Six things in it, and four are rules this file already has:
 
-- **ABSENT IS THE OFFICE'S OWN PLOT ALONE.** A worker who never reads the
-  chips records what the schedule asked for, which is exactly what this
-  screen did before the question existed — so a replant is never recorded
-  because somebody did not notice a new control, and an ordinary row is the
-  row it always was with nothing extra on it.
-- **ONE CHIP MUST ALWAYS BE ON.** A row recorded for no plot at all is a
-  swipe that writes nothing, and the swipe is the gesture this whole screen
-  is worked with. So unticking the last one is refused, and *B3-R only* is
-  two taps in either order.
+- **NOTHING IS TICKED UNTIL SOMEBODY TICKS IT** — *"默认两个都不要打勾 有做
+  才打勾"*. **ALL THREE DEFAULTS WERE TRIED IN ONE AFTERNOON** and the
+  office's is the right one for a reason worth keeping: the other two both
+  put a figure on a plot nobody had answered for. Parent-only left the
+  replant unrecorded whenever the chips went unread — a crew's pay. Both-on
+  recorded the replant whenever they went unread — a record the conductor
+  can at least send back, which is why it was the better of the two wrong
+  answers. Unticked costs a tap and says nothing untrue.
+- **SO FINISHING IS REFUSED WHILE NOTHING IS TICKED**, which is the other
+  half of that default: *"a swipe that writes nothing"* is the one thing the
+  gesture this screen is worked with must never do, so it answers instead
+  (`needsPick`, `wk.tickPlotFirst`). **ASKED BEFORE THE WALK IS STOPPED**
+  (`askFirst` in both finishing handlers), because both build their argument
+  with `track.stop()` and a refusal living only inside `complete()` would
+  throw the walk away on the way to telling somebody to tick a plot — and
+  asked again INSIDE `complete()`, because a toast is a sentence and a
+  sentence is not a gate.
+- **EVERY CHIP CAN BE UNTICKED, the last one included.** That is the way back
+  to the state the row starts in, and a tick that cannot be taken off is a
+  mistake nobody can correct. The save is what refuses an empty row, never a
+  chip that will not move.
+- **A ROW WITH NO REPLANT IS NOT ASKED AND SO IS NEVER EMPTY** — it has no
+  chips, so there is nothing for anybody to answer, and it records the plot
+  the office keyed exactly as this screen always did. `offered.length < 2` is
+  that test and it is the whole difference between the two kinds of row.
 - **A ROW ANSWERED ON THE REPLANT ONLY MUST NOT COME BACK.** `answers` is
   widened to `plotsOfTask`, which is the same list the chips offer — so the
   question the screen asks and the question *is this row finished* cannot
@@ -727,7 +743,21 @@ actually recorded (`on`), so the gap can be seen, and the FC Portal can
 record the replant at any time, its picker being `shared_plots` and not the
 schedule.
 
-`tests/a_replant_is_a_choice_on_the_row.cjs` is 54 checks and **49 fail on
+**AND BOTH DONE STAY APART IN THE OFFICE'S WORK RECORD** — *"如果两个都有做
+在operation work record里面记得要分开"*. **Nothing had to change for it, and
+that was CHECKED rather than assumed.** Two plots ticked write two records;
+`plotKey` in the office's `shared_maint_field.js` strips to letters and
+digits, so `B3` is `B3` and `B3-R` is `B3R` — two keys, so `fieldKey` pairs
+them with two different schedule rows and they can never merge. And
+`applyFieldRecords` drops a record whose plot is not in `NURSERY_PLOTS`,
+which is the one thing that could have made the B3-R record invisible
+instead of separate: `seedReplantRounds` pushes a -R plot that Seedling
+Stock files under the nursery and has had a `Cull3_Transfer_In` with
+something still standing in it, with nobody pressing Save — which is exactly
+the condition the worker's chip appears under. So the two conditions are the
+same condition, and the record lands under its own B3-R group.
+
+`tests/a_replant_is_a_choice_on_the_row.cjs` is 61 checks and **41 of them fail on
 the previous build**, the headline one in the office's own words: *B3-R
 standing does NOT make it eight rows → got 8*. It drives the shipped
 `periodTasks`, the shipped chip rules and the shipped `splitDone`, and its

@@ -171,28 +171,52 @@ export const plotsOfTask = (task) =>
  * rule: the office's points 1 to 3 are now given by these chips rather than
  * by two rows, so this is where those three answers live.
  *
- * `pick` is what the worker has tapped. ABSENT IS THE OFFICE'S OWN PLOT AND
- * NOTHING ELSE, which is exactly what this screen did before the question
- * existed — a worker who ignores the chips records what the schedule asked
- * for, and a replant is never recorded because somebody did not read a new
- * control. A pick that clamps to nothing (a replant that has stopped
- * standing since it was tapped) answers the same way rather than writing to a
- * plot the chips no longer show.
+ * `pick` is what the worker has tapped. **ON A ROW THAT ASKS THE QUESTION,
+ * NOTHING IS TICKED UNTIL SOMEBODY TICKS IT** — *"默认两个都不要打勾 有做才
+ * 打勾"*. The office settled this after both other defaults had been tried in
+ * one afternoon, and the reason their answer is the right one is that the
+ * other two both put a figure on a plot nobody had answered for: parent-only
+ * left the replant unrecorded whenever the chips went unread, and both-on
+ * recorded the replant whenever they went unread. Neither of those is a
+ * worker saying what they did. Unticked costs a tap and says nothing untrue.
+ *
+ * **A ROW WITH NO REPLANT IS NOT ASKED AND SO IS NEVER EMPTY.** It has no
+ * chips, so there is nothing for anybody to answer, and it records the plot
+ * the office keyed exactly as this screen always did. `offered.length < 2` is
+ * that test and it is the whole of the difference between the two kinds of
+ * row.
+ *
+ * A pick naming a plot the row does not offer — a replant that has stopped
+ * standing since it was tapped — is dropped rather than written to.
  */
 export function plotsChosen(task, pick) {
   const offered = plotsOfTask(task);
-  const want = (pick || []).filter((p) => offered.indexOf(p) !== -1);
-  return want.length ? want : [task.plot];
+  if (offered.length < 2) return offered;
+  return (pick || []).filter((p) => offered.indexOf(p) !== -1);
 }
+
+/**
+ * A row that asked which plots and has not been told.
+ *
+ * `complete` REFUSES one of these, which is the other half of the office's
+ * default: with nothing ticked there is nothing to write, and a swipe that
+ * writes nothing is the one thing the gesture this screen is worked with must
+ * never do. So it answers — the row says to tick a plot — rather than looking
+ * like an app that has stopped responding.
+ */
+export const needsPick = (task, pick) =>
+  plotsOfTask(task).length > 1 && plotsChosen(task, pick).length === 0;
 
 /**
  * Tap a chip; answers the new pick.
  *
- * ONE MUST ALWAYS BE ON. A row recorded for no plot at all is a swipe that
- * writes nothing, and the swipe is the gesture this whole screen is worked
- * with — it must never be able to do nothing. So unticking the last one is
- * refused rather than obeyed, and "B3-R only" is reached by ticking B3-R and
- * then unticking B3, which is two taps in either order.
+ * EVERY CHIP CAN BE UNTICKED, the last one included — that is the way back to
+ * the state the row starts in, and a tick that cannot be taken off is a
+ * mistake somebody cannot correct. What stops an empty row being recorded is
+ * `needsPick` at the save, not a chip that refuses to move.
+ *
+ * So the office's three answers are one tap each: B3 for B3 only, B3-R for
+ * B3-R only, both for both.
  *
  * Kept in the ROW'S OWN ORDER, so the chips do not reshuffle under the thumb
  * and the records are written in the order they are read.
@@ -203,8 +227,7 @@ export function togglePlotPick(task, pick, name) {
   const now = plotsChosen(task, pick).slice();
   const at = now.indexOf(name);
   if (at === -1) now.push(name);
-  else if (now.length > 1) now.splice(at, 1);
-  else return plotsChosen(task, pick);
+  else now.splice(at, 1);
   return offered.filter((p) => now.indexOf(p) !== -1);
 }
 

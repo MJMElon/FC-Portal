@@ -19,7 +19,8 @@ import {
 import { canMaintFn } from '../modules/maintenance/functions.js';
 import { compressImage } from '../lib/image.js';
 import { agoText } from '../lib/ago.js';
-import { periodLabel, periodTasks, plotsChosen, plotsOfTask, splitDone, togglePlotPick } from './workerTasks.js';
+import { needsPick, periodLabel, periodTasks, plotsChosen, plotsOfTask, splitDone,
+         togglePlotPick } from './workerTasks.js';
 import DoneSheet from './DoneSheet.jsx';
 import PocketMode from './PocketMode.jsx';
 import TaskRow from './TaskRow.jsx';
@@ -97,11 +98,9 @@ export default function WorkerTasks() {
      anything about how a record is sent. */
   const [photos, setPhotos] = useState({});
   /* WHICH PLOTS A ROW IS ABOUT TO BE RECORDED FOR, keyed by task id — the
-     answer to *"ada buat B3-R?"*, which is asked on the row itself.
-     Absent is THE OFFICE'S OWN PLOT AND NOTHING ELSE, which is exactly what
-     this screen did before the question existed: a worker who ignores the
-     chips records what the schedule asked for, and a replant is never
-     recorded because somebody did not read a new control. */
+     answer the chips give. On a row that asks, NOTHING is ticked until
+     somebody ticks it (*"默认两个都不要打勾 有做才打勾"*); see plotsChosen,
+     which also says why the other two defaults were both wrong. */
   const [pick, setPick] = useState({});
   const pickFor = useRef(null);                      // which task the picker is for
   const fileRef = useRef(null);
@@ -318,6 +317,17 @@ export default function WorkerTasks() {
      rather than a restatement — the office's points 1 to 3 are given by these
      chips now, so that is where those answers belong. */
   const plotsFor = useCallback((task) => plotsChosen(task, pick[task.id]), [pick]);
+  /* ASKED BEFORE THE WALK IS STOPPED, which is why it is its own function and
+     not only a line inside complete(): both of the row's finishing handlers
+     evaluate `track.stop()` to build their argument, so a refusal that lived
+     only in complete() would have thrown the walk away on the way to being
+     told to tick a plot. */
+  const askFirst = useCallback((task) => {
+    if (!needsPick(task, pick[task.id])) return false;
+    setToast(t('wk.tickPlotFirst'));
+    setTimeout(() => setToast(null), 3200);
+    return true;
+  }, [pick, t]);
   const togglePlot = useCallback((task, name) => {
     setPick((was) => ({ ...was, [task.id]: togglePlotPick(task, was[task.id], name) }));
   }, []);
@@ -342,6 +352,10 @@ export default function WorkerTasks() {
      records — every reader shows it per record — so the same walk on two
      records is two true statements and not a doubled figure. */
   const complete = useCallback(async (task, gps = null) => {
+    /* The gate, not the paint. The two handlers ask askFirst so the walk is
+       never lost, and this is what actually refuses — a toast is a sentence
+       and a sentence is not a gate. */
+    if (needsPick(task, pick[task.id])) { askFirst(task); return; }
     setBusy(task.id);
     const want = plotsFor(task);
     const mine = photos[task.id] || [];
@@ -414,7 +428,7 @@ export default function WorkerTasks() {
       setTimeout(() => setToast(null), linger);
     }
   }, [plots, source, today, week, month, worker, t, refreshPending, reload,
-      photos, dropAllPhotos, plotsFor, dropPick]);
+      photos, dropAllPhotos, plotsFor, dropPick, pick, askFirst]);
 
   /* Start does both: it begins the walk AND puts the phone away. Pressing two
      buttons to do one thing is two chances to press only the first, and the
@@ -428,7 +442,10 @@ export default function WorkerTasks() {
   };
   /* Stop saves. It is what the button is for: a walk nobody records is a
      battery spent on nothing. */
-  const stopTrack = (task) => complete(task, track.stop());
+  const stopTrack = (task) => {
+    if (askFirst(task)) return;          // the walk keeps running
+    complete(task, track.stop());
+  };
 
   /* The map only ever looks. The walk is run from the row's own buttons, and
      the map is handed it so the line grows while it is watched — a second
@@ -574,7 +591,10 @@ export default function WorkerTasks() {
                   onPause={track.pause}
                   onResume={track.resume}
                   onStop={() => stopTrack(task)}
-                  onComplete={() => complete(task, track.trackingId === task.id ? track.stop() : null)}
+                  onComplete={() => {
+                    if (askFirst(task)) return;
+                    complete(task, track.trackingId === task.id ? track.stop() : null);
+                  }}
                   /* Sent back by the conductor, and this worker's to redo.
                      The row says so and says why: "work not finished" and
                      "wrong plot" send somebody to do very different things,

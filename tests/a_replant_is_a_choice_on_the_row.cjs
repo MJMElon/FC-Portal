@@ -75,7 +75,8 @@ const MINE = (p) => ['B3', 'B3-R'].includes(String(p || '').trim().toUpperCase()
     console.log('\n' + pass + ' passed, ' + fail + ' failed  (workerTasks.js would not load)');
     process.exit(1);
   }
-  const { periodTasks, splitDone, idOf, plotsOfTask, plotsChosen, togglePlotPick } = wt;
+  const { periodTasks, splitDone, idOf, plotsOfTask, plotsChosen, togglePlotPick,
+          needsPick } = wt;
 
   /* Guarded stand-ins: on the previous build these three are undefined, and
      calling one bare takes the harness down with everything under it. */
@@ -85,6 +86,8 @@ const MINE = (p) => ['B3', 'B3-R'].includes(String(p || '').trim().toUpperCase()
     () => plotsChosen(task, pick)) || null;
   const tap = (task, pick, name) => safe('togglePlotPick is exported',
     () => togglePlotPick(task, pick, name)) || null;
+  const asks = (task, pick) => safe('needsPick is exported',
+    () => needsPick(task, pick));
 
   const list = (opts) => safe('periodTasks', () => periodTasks(NOV, 3, opts)) || [];
   const plotsIn = (l) => [...new Set(l.map((t) => t.plot))].sort();
@@ -184,38 +187,44 @@ const MINE = (p) => ['B3', 'B3-R'].includes(String(p || '').trim().toUpperCase()
   const row = after.find((t) => t.workTypeKey === 'weeding');
   ok('there is a weeding row to answer', !!row);
 
-  /* ABSENT IS THE OFFICE'S OWN PLOT ALONE — what this screen did before the
-     question existed. A worker who never reads the chips records what the
-     schedule asked for, and a replant is never recorded by accident. */
-  ok('untouched, the row records the office own plot and nothing else',
-     JSON.stringify(chosen(row, undefined)) === '["B3"]', chosen(row, undefined));
+  /* NOTHING IS TICKED UNTIL SOMEBODY TICKS IT — *"默认两个都不要打勾 有做
+     才打勾"*. Both other defaults were tried in one afternoon and both put a
+     figure on a plot nobody had answered for: parent-only left the replant
+     unrecorded whenever the chips went unread, both-on recorded it whenever
+     they went unread. Unticked costs a tap and says nothing untrue. */
+  ok('untouched, a row that asks has chosen nothing',
+     JSON.stringify(chosen(row, undefined)) === '[]', chosen(row, undefined));
+  ok('   and it SAYS it is still asking',
+     asks(row, undefined) === true, asks(row, undefined));
 
-  /* 2. B3 only — which is what the screen could always do, and must not have
-        stopped doing. */
-  ok('2. B3 alone is the answer it starts on',
-     JSON.stringify(chosen(row, ['B3'])) === '["B3"]', chosen(row, ['B3']));
-
+  /* 2. B3 only — one tap. */
+  ok('2. ticking B3 records B3 alone',
+     JSON.stringify(tap(row, undefined, 'B3')) === '["B3"]', tap(row, undefined, 'B3'));
+  /* 1. B3-R only, because B3 is about to be culled — one tap the other way. */
+  ok('1. ticking B3-R records B3-R alone',
+     JSON.stringify(tap(row, undefined, 'B3-R')) === '["B3-R"]', tap(row, undefined, 'B3-R'));
   /* 3. Both. */
-  const withR = tap(row, undefined, 'B3-R');
-  ok('3. ticking B3-R gives both',
-     JSON.stringify(withR) === '["B3","B3-R"]', withR);
+  ok('3. ticking both records both',
+     JSON.stringify(tap(row, ['B3'], 'B3-R')) === '["B3","B3-R"]', tap(row, ['B3'], 'B3-R'));
+  ok('   and a row with something ticked is no longer asking',
+     asks(row, ['B3-R']) === false, asks(row, ['B3-R']));
 
-  /* 1. B3-R only, because B3 is about to be culled. Two taps, in either
-        order, and the test does it the long way round on purpose. */
-  const onlyR = tap(row, withR, 'B3');
-  ok('1. and then unticking B3 leaves B3-R alone',
-     JSON.stringify(onlyR) === '["B3-R"]', onlyR);
-  ok('   reached the other way round as well',
-     JSON.stringify(tap(row, tap(row, ['B3-R'], 'B3'), 'B3')) === '["B3-R"]',
-     tap(row, tap(row, ['B3-R'], 'B3'), 'B3'));
+  /* EVERY CHIP CAN BE UNTICKED, the last one included — that is the way back
+     to the state the row starts in, and a tick that cannot be taken off is a
+     mistake nobody can correct. What stops an empty row being recorded is the
+     save, not a chip that refuses to move. */
+  ok('the last chip can be unticked again',
+     JSON.stringify(tap(row, ['B3-R'], 'B3-R')) === '[]', tap(row, ['B3-R'], 'B3-R'));
+  ok('   and the row goes back to asking',
+     asks(row, tap(row, ['B3-R'], 'B3-R')) === true);
 
-  /* ONE MUST ALWAYS BE ON, or the swipe writes nothing at all — and the swipe
-     is the gesture this screen is worked with. */
-  ok('the last chip cannot be unticked',
-     JSON.stringify(tap(row, ['B3-R'], 'B3-R')) === '["B3-R"]',
-     tap(row, ['B3-R'], 'B3-R'));
-  ok('   nor on the office own plot',
-     JSON.stringify(tap(row, ['B3'], 'B3')) === '["B3"]', tap(row, ['B3'], 'B3'));
+  /* A ROW WITH NO REPLANT IS NOT ASKED AND SO IS NEVER EMPTY — it has no
+     chips, so there is nothing for anybody to answer. */
+  ok('an ordinary row still records its own plot, unasked',
+     JSON.stringify(chosen(before.find((t) => t.workTypeKey === 'weeding'), undefined)) === '["B3"]',
+     chosen(before.find((t) => t.workTypeKey === 'weeding'), undefined));
+  ok('   and is never waiting on a tick',
+     asks(before.find((t) => t.workTypeKey === 'weeding'), undefined) === false);
 
   /* THE ORDER IS THE ROW'S, so the chips do not reshuffle under the thumb. */
   ok('ticking in the other order still reads B3 then B3-R',
@@ -318,6 +327,17 @@ const MINE = (p) => ['B3', 'B3-R'].includes(String(p || '').trim().toUpperCase()
      ask for the other again. */
   ok('a plot that did not save is named out loud',
      /wk\.plotNotSaved/.test(noC));
+  /* THE REFUSAL IS ASKED BEFORE THE WALK IS STOPPED. Both finishing handlers
+     build their argument with track.stop(), so a refusal that lived only
+     inside complete() would throw the walk away on the way to telling
+     somebody to tick a plot. And it is asked INSIDE complete() as well,
+     because a toast is a sentence and a sentence is not a gate. */
+  ok('the row refuses to finish while nothing is ticked',
+     /if \(needsPick\(task, pick\[task\.id\]\)\) \{ askFirst\(task\); return; \}/.test(noC));
+  ok('   and is asked before the walk is stopped, in both handlers',
+     (noC.match(/askFirst\(task\)\) return/g) || []).length === 2,
+     (noC.match(/askFirst\(task\)\) return/g) || []).length);
+  ok('   naming what to do', /wk\.tickPlotFirst/.test(noC));
 
   const ROW = safe('TaskRow.jsx reads',
     () => fs.readFileSync(path.join(ROOT, 'src/worker/TaskRow.jsx'), 'utf8')) || '';
@@ -325,8 +345,8 @@ const MINE = (p) => ['B3', 'B3-R'].includes(String(p || '').trim().toUpperCase()
   ok('the row draws a chip per plot it offers',
      /task\.replants && task\.replants\.length > 0/.test(rowNoC)
        && /onTogglePlot\(name\)/.test(rowNoC));
-  ok('and asks the office own question above them',
-     /wk\.alsoPlot/.test(rowNoC));
+  ok('and asks which plots above them',
+     /wk\.whichPlots/.test(rowNoC));
   /* THE HALF-REMOVAL. The derived row's badge named a parent, and there are
      no derived rows any more — left in, it is a mark nothing can ever set. */
   ok('the derived-row badge is gone, stylesheet and all',
@@ -334,7 +354,7 @@ const MINE = (p) => ['B3', 'B3-R'].includes(String(p || '').trim().toUpperCase()
 
   const I18N = safe('i18n.js reads',
     () => fs.readFileSync(path.join(ROOT, 'src/i18n.js'), 'utf8')) || '';
-  ['wk.alsoPlot', 'wk.recordedOn', 'wk.plotNotSaved'].forEach((k) => {
+  ['wk.whichPlots', 'wk.tickPlotFirst', 'wk.recordedOn', 'wk.plotNotSaved'].forEach((k) => {
     ok(k + ' is in both languages',
        (I18N.match(new RegExp("'" + k.replace('.', '\\.') + "'", 'g')) || []).length === 2,
        (I18N.match(new RegExp("'" + k.replace('.', '\\.') + "'", 'g')) || []).length);

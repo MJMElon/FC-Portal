@@ -209,11 +209,14 @@ export default function TaskRow({
             {onTogglePlot && task.replants && task.replants.length > 0 && (
               <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
                 <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                  {t('wk.alsoPlot', { plot: task.replants.join(', ') })}
+                  {t('wk.whichPlots')}
                 </div>
                 <div className="mt-1.5 flex gap-1.5 flex-wrap">
                   {[task.plot].concat(task.replants).map((name) => {
-                    const on = (picked || [task.plot]).indexOf(name) !== -1;
+                    /* NOTHING ON unless the screen says so — the same
+                       default plotsChosen answers with, so a chip cannot read
+                       one way while the record is written the other. */
+                    const on = (picked || []).indexOf(name) !== -1;
                     return (
                       <button
                         key={name}
