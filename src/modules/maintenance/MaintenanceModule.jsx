@@ -48,7 +48,7 @@ import VerifyHub from './VerifyHub.jsx';
 import WeekBoard from './WeekBoard.jsx';
 import SecondCullCard from './SecondCullCard.jsx';
 import WorkIcon from './WorkIcons.jsx';
-import WhoDidIt from './WhoDidIt.jsx';
+import WhoDidIt, { needsWhoDidIt } from './WhoDidIt.jsx';
 import WorkSheet from './WorkSheet.jsx';
 import { batchesIn, plotKey } from './plotBatches.js';
 import { makeCapacity, makeCoverage, weekUsage } from './usage.js';
@@ -1183,13 +1183,14 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
 
         <button
           onClick={async () => {
+            if (needsWhoDidIt(workers, workedBy)) return;
             setSaving(true);
             await onSave({ workTypeKey, plotName, date, qty, chemical: chemical.trim(),
                            remark: remark.trim(), batches, workedBy, gps,
                            photos: photos.filter(Boolean) });
             setSaving(false);
           }}
-          disabled={saving || !plotName || !date || !workTypeKey}
+          disabled={saving || !plotName || !date || !workTypeKey || needsWhoDidIt(workers, workedBy)}
           className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-[12px] uppercase tracking-widest rounded-xl py-3.5 transition-colors"
         >
           {saving ? t('auth.processing') : t('mt.save')}

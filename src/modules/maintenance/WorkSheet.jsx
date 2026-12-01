@@ -3,7 +3,7 @@ import { useLang } from '../../context/LanguageContext.jsx';
 import GpsTrack from './GpsTrack.jsx';
 import { workTypeLabel } from './helpers.js';
 import PhotoSlots from './PhotoSlots.jsx';
-import WhoDidIt from './WhoDidIt.jsx';
+import WhoDidIt, { needsWhoDidIt } from './WhoDidIt.jsx';
 import { batchesIn } from './plotBatches.js';
 import WorkIcon from './WorkIcons.jsx';
 import Icon from '../../components/Icon.jsx';
@@ -260,8 +260,9 @@ export default function WorkSheet({
             )}
 
             <button
-              disabled={saving}
-              onClick={() => onSave({ task: plot, batches, remark, photos: taken, qty, workedBy, gps })}
+              disabled={saving || needsWhoDidIt(workers, workedBy)}
+              onClick={() => { if (needsWhoDidIt(workers, workedBy)) return;
+                onSave({ task: plot, batches, remark, photos: taken, qty, workedBy, gps }); }}
               className="w-full rounded-2xl bg-emerald-600 disabled:bg-slate-300 text-white font-black uppercase tracking-widest text-[13px] py-3.5">
               {saving ? t('common.saving') : isDone(plot) ? t('mt.saveCorrection') : t('mt.save')}
             </button>
