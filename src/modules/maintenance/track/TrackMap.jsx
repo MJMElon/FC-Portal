@@ -1,3 +1,4 @@
+import { keepWatching } from '../../../lib/keepWatching.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -243,7 +244,8 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
       flash(t('mt.gpsNone'));
       return undefined;
     }
-    const id = navigator.geolocation.watchPosition(
+    /* Restarted when it goes quiet with the page on screen (lib/keepWatching.js). */
+    const stopWatch = keepWatching(navigator.geolocation,
       (pos) => {
         const c = pos.coords || {};
         const next = {
@@ -273,7 +275,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
       (err) => flash(err && err.code === 1 ? t('mt.gpsDenied') : t('mt.gpsUnavailable')),
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
     );
-    return () => navigator.geolocation.clearWatch(id);
+    return () => stopWatch();
   }, [watchOwn]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the clock, while recording ──

@@ -1038,3 +1038,12 @@ fix seconds after a good one is still dropped and a walker who kept walking
 is not. Both recorders (the worker row and the FC track map) use it. A
 resume after a pause now draws straight across the paused minutes rather
 than freezing. `tests/a_track_keeps_growing_after_dropped_fixes.cjs`.
+
+**And a watch that goes quiet with the screen on is restarted.** *"i want
+all record like this. dont become 1 straight line"*. A `watchPosition` can
+stop answering while the page is on screen (after coming back from another
+app, notably on iOS Safari) and nothing reports it. `src/lib/keepWatching.js`
+re-arms it when the page comes back into view and when no position has
+arrived for 20 s with the page visible; both recorders go through it, and
+`tests/a_quiet_gps_watch_is_restarted.cjs` forbids a bare `watchPosition` in
+either. What no web page can do is get positions while it is NOT on screen.
