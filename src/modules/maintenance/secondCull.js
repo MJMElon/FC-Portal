@@ -21,6 +21,17 @@ export const SECOND_CULL_CATEGORY = 'Request Drone Terbang (2nd cull)';
 export const SECOND_CULL_PRIORITY = 'normal';
 export const SECOND_CULL_NURSERIES = ['BNN', 'UNN1', 'UNN2'];
 
+// The card is not shown before this day of the month (the office: every
+// month it appears on the 7th). Before it, the month list is not drawn and
+// nothing is read; the list and the rule for which batches are due are
+// unchanged.
+export const SECOND_CULL_SHOW_FROM_DAY = 7;
+
+/** Whether the 2nd cull card is shown on `date`. Local time. */
+export function secondCullShownOn(date = new Date()) {
+  return date.getDate() >= SECOND_CULL_SHOW_FROM_DAY;
+}
+
 // Places that appear in the transplant ledger but are not a nursery plot, and
 // are not part of the 2nd cull. Premium Care is one of them. Skipped outright,
 // so they are not listed even as "not placed".
