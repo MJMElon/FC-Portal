@@ -10,6 +10,7 @@ import {
   SETUP_NEEDED,
   VERIFY_SETUP_NEEDED,
   WORK_TYPES,
+  addExtraTask,
   allowedNurseries,
   awaitingVerify,
   canMaintain,
@@ -19,6 +20,7 @@ import {
   hasVerifyColumns,
   isModuleAdmin,
   loadCapacity,
+  loadExtraTasks,
   loadMaintenanceData,
   loadTrack,
   loadPlotBatches,
@@ -26,6 +28,7 @@ import {
   loadSchedules,
   nurseryKey,
   pendingRecords,
+  removeExtraTask,
   /* Aliased: EntrySheet has its own `setBatches` state setter, and two things
      of that name in one file is a reader's trap even where the scopes differ. */
   setBatches as setRecordBatches,
@@ -64,6 +67,7 @@ import {
   weekDates,
   weekOfDate,
 } from './schedule.js';
+import { withExtraByJob } from './extraTasks.js';
 import { numText } from '../../lib/numberText.js';
 
 /** Matches the work sheet: three photos is enough to show a job was done. */
@@ -95,6 +99,13 @@ const FC_SOURCE = {
   loadPlotBatches,
   loadWorkers,
   loadSchedules,
+  /* Rows a Field Conductor added to a month the office never planned. Only
+     the FC portal WRITES them — a worker adding to his own to-do list is the
+     one thing this must not become — but both doors READ them, the worker's
+     through worker_extra_tasks. See extraTasks.js. */
+  loadExtraTasks,
+  addExtraTask,
+  removeExtraTask,
   submitRecord,
   deleteRecord,
   setVerified,
@@ -152,6 +163,10 @@ export default function MaintenanceModule({
   const [editing, setEditing] = useState(null); // { record? } — open sheet
   const [toast, setToast] = useState(null);
   const [schedule, setSchedule] = useState([]);     // one row per nursery that has a plan
+  /* Rows this conductor added to a month the office never planned, and the
+     counter that re-reads them after an add or a removal. */
+  const [extra, setExtra] = useState([]);
+  const [extraTick, setExtraTick] = useState(0);
   const [batchMap, setBatchMap] = useState(new Map());
   /* Plot capacity and pump coverage — what the week's store figures are
      worked out from. Null until read, and null forever on a source that
@@ -520,10 +535,34 @@ export default function MaintenanceModule({
     return () => { live = false; };
   }, []);
 
-  // Every week's jobs, and how many of each are already recorded.
+  /* The rows this conductor added to a month the office never planned.
+     Re-read whenever one is added or taken off — `extraTick` is what says
+     so, because the rows are not in `schedule` and a save therefore moves
+     nothing this effect would otherwise notice. */
+  useEffect(() => {
+    let live = true;
+    if (!source.loadExtraTasks) { setExtra([]); return undefined; }
+    const names = nurseriesSig ? nurseriesSig.split('|') : [];
+    if (!names.length) { setExtra([]); return undefined; }
+    const keys = [...new Set(names.flatMap((n) => [n, nurseryKey(n)]))];
+    source.loadExtraTasks(keys, month)
+      .then((rows) => { if (live) setExtra(rows || []); })
+      .catch(() => { if (live) setExtra([]); });
+    return () => { live = false; };
+  }, [nurseriesSig, month, extraTick]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Every week's jobs, and how many of each are already recorded.
+
+     The conductor's own added rows are merged HERE and not only into the
+     sheet, so the dial, the tally and the done count all answer about the
+     same list. A button that writes a row the board does not count is a
+     write nobody can see. */
   const tasksByWeek = useMemo(
-    () => WEEKS.reduce((acc, w) => { acc[w] = mergeWeekTasks(schedule, w); return acc; }, {}),
-    [schedule]
+    () => WEEKS.reduce((acc, w) => {
+      acc[w] = withExtraByJob(mergeWeekTasks(schedule, w), extra, w);
+      return acc;
+    }, {}),
+    [schedule, extra]
   );
   const counts = useMemo(() => WEEKS.reduce((acc, w) => {
     acc[w] = WORK_TYPES.reduce((c, wt) => { c[wt.key] = tasksByWeek[w][wt.key].length; return c; }, {});
@@ -551,6 +590,96 @@ export default function MaintenanceModule({
     }, {});
     return acc;
   }, {}), [tasksByWeek, accepted, month]);
+
+  /* ── ADDING A ROW THE OFFICE DID NOT PLAN ─────────────────────────────────
+     The office: *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工
+     人才开始做就有track record了"*.
+
+     MAY HE? `maySchedule && mayRecord` and nothing narrower, which is
+     exactly "this person reads the plan and records work against it" — the
+     two things an added row sits between. It is DELIBERATELY NOT a switch of
+     its own: every key in MAINT_FUNCTION_DEFAULT defaults ON, so a new one
+     would be handed to everybody on the morning it shipped and would have to
+     be added to the office's own copy in the other repository to be
+     narrowed at all. The day they want it narrowed, that is the one line.
+
+     IT IS OFFERED ONLY WITH A SOURCE THAT CAN WRITE. The Worker Portal's
+     source has no addExtraTask, so the button is simply not there — a worker
+     adding to his own list is the one thing this must not become. */
+  const mayAddPlot = maySchedule && mayRecord && !!source.addExtraTask;
+
+  /* The plots he may choose from: every plot of the nursery this sheet is
+     about that is not already on this week's list for that job. A plot
+     already there is either the office's row or his own, and offering it
+     again is a second row for one job. */
+  const addPlots = useMemo(() => {
+    if (!sheet) return [];
+    const on = new Set((tasksByWeek[sheet.week][sheet.workType.key] || [])
+      .map((x) => plotKey(x.plot)));
+    return visiblePlots
+      .filter((p) => (!nursery || nurseryKey(p.nursery_name) === nurseryKey(nursery)))
+      .map((p) => p.plot_name)
+      .filter((n) => n && !on.has(plotKey(n)));
+  }, [sheet, tasksByWeek, visiblePlots, nursery]);
+
+  /* THE CHEMICALS ARE TAKEN OFF THE PLAN, never derived from the payload a
+     second time. The office has already named what goes on this job in this
+     week — a conductor adding a thirteenth plot to a round of twelve is
+     adding it to THAT round — so the answer is the distinct chemicals the
+     planned rows carry, and it cannot come to disagree with them. Where the
+     office planned nothing at all for the week there is no chemical to take,
+     and the row carries none, which is honest and is what a weeding row has
+     always looked like. */
+  const addChemicals = useMemo(() => {
+    if (!sheet) return [];
+    const seen = [];
+    (mergeWeekTasks(schedule, sheet.week)[sheet.workType.key] || []).forEach((x) => {
+      const c = String((x && x.chemical) || '').trim();
+      if (c && seen.indexOf(c) === -1) seen.push(c);
+    });
+    return seen;
+  }, [sheet, schedule]);
+
+  async function handleAddPlot({ plot, chemical }) {
+    if (!sheet || !mayAddPlot) return;
+    const p = visiblePlots.find((x) => x.plot_name === plot);
+    setSaving(true);
+    try {
+      await source.addExtraTask({
+        nursery: (p && p.nursery_name) || nursery || null,
+        month,
+        week: sheet.week,
+        workTypeKey: sheet.workType.key,
+        plot,
+        chemical: chemical || null,
+        by: staffName,
+      });
+      setExtraTick((n) => n + 1);
+      flash(t('mt.addedPlot', { plot }));
+    } catch (e) {
+      /* A database that has not run the SQL answers [] on the READ, so the
+         board is unchanged — but a press must not be swallowed, or the
+         button looks broken rather than unset. */
+      flash(e && e.message === SETUP_NEEDED
+        ? t('mt.addPlotSetup') : t('mt.addPlotErr', { msg: (e && e.message) || String(e) }));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRemovePlot(task) {
+    if (!task || task.extraId == null || !source.removeExtraTask) return;
+    setSaving(true);
+    try {
+      await source.removeExtraTask(task.extraId, staffName);
+      setExtraTick((n) => n + 1);
+    } catch (e) {
+      flash(e && e.message === SETUP_NEEDED
+        ? t('mt.addPlotSetup') : t('mt.addPlotErr', { msg: (e && e.message) || String(e) }));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function handleSheetSave({ task, batches, remark, photos, qty, workedBy, gps }) {
     const plot = visiblePlots.find((p) => p.plot_name === task.plot)
@@ -775,6 +904,10 @@ export default function MaintenanceModule({
                   onNext={() => stepWeek(1)}
                   onNow={() => setView({ month: nowMonth, week: nowWeek })}
                   onOpen={(week, workType) => setSheet({ week, workType })}
+                  /* A job with nothing due is a dead end — unless the person
+                     looking at it may add a plot, which is exactly the case
+                     where he needs to reach the empty sheet. */
+                  canAdd={mayAddPlot}
                   /* Nothing on the device AND no plan read: the week is empty
                      because nothing was loaded, not because nothing is due. */
                   noPlan={!!(stale && !stale.at) || (!!stale && !schedule.length)}
@@ -895,6 +1028,10 @@ export default function MaintenanceModule({
               chemical: task.chemical, week: sheet.week, month })}
             onSave={handleSheetSave}
             onClose={() => { setSheet(null); if (onQuickClose) onQuickClose(); }}
+            addPlots={mayAddPlot ? addPlots : null}
+            addChemicals={mayAddPlot ? addChemicals : null}
+            onAddPlot={mayAddPlot ? handleAddPlot : null}
+            onRemovePlot={mayAddPlot ? handleRemovePlot : null}
           />
         )}
 

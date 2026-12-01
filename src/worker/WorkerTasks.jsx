@@ -79,6 +79,8 @@ export default function WorkerTasks() {
   /* plotKey -> [{batch, qty}], read for one question only: which -R plots
      have seedlings standing. A Map so an absent read is an empty one. */
   const [batchMap, setBatchMap] = useState(() => new Map());
+  /* Rows a Field Conductor added to this month. Empty is the ordinary case. */
+  const [extra, setExtra] = useState([]);
   const [pending, setPending] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -127,15 +129,21 @@ export default function WorkerTasks() {
          never be what stops the list drawing: loadPlotBatches swallows its
          own failure and answers an empty map, so a database with no balance
          view behaves exactly as this screen did before. */
-      const [d, s, bm] = await Promise.all([
+      const [d, s, bm, ex] = await Promise.all([
         source.loadData(),
         source.loadSchedules(null, month),
         source.loadPlotBatches(),
+        /* The rows a Field Conductor added to a month the office never
+           planned. Its own promise for the same reason the balances are, and
+           it answers [] on every failure rather than throwing: an addition
+           to the list must never be what stops the list drawing. */
+        source.loadExtraTasks(null, month),
       ]);
       setPlots(d.plots);
       setRecords(d.records);
       setSchedule(s);
       setBatchMap(bm || new Map());
+      setExtra(ex || []);
       /* Where the list came from. The screen looks identical either way, and
          that is exactly the problem it solves: an empty list drawn from a
          cache nobody has filled reads as "everything on the plan is done",
@@ -175,8 +183,8 @@ export default function WorkerTasks() {
   }, [plots, batchMap]);
 
   const tasks = useMemo(
-    () => periodTasks(schedule, week, { plotFilter, replantsStanding }),
-    [schedule, week, plotFilter, replantsStanding]);
+    () => periodTasks(schedule, week, { plotFilter, replantsStanding, extra }),
+    [schedule, week, plotFilter, replantsStanding, extra]);
   /* `me` is what decides whose repair a sent-back job is. It is the name on
      the worker's own row — the same string worker_submit_maint writes into
      reported_by — so the two are being compared like with like. */

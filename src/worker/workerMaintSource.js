@@ -31,8 +31,8 @@ import { applicableSchedules } from '../modules/maintenance/schedule.js';
 import { applyCompanySwitches } from '../lib/portalSettings.js';
 import * as api from './workerApi.js';
 import {
-  cacheBatches, cacheData, cacheRoster, cacheSchedules,
-  cachedBatches, cachedData, cachedRoster, cachedSchedules,
+  cacheBatches, cacheData, cacheExtraTasks, cacheRoster, cacheSchedules,
+  cachedBatches, cachedData, cachedExtraTasks, cachedRoster, cachedSchedules,
 } from './workerOffline.js';
 
 /* Its own queue kind, separate from the FC portal's 'maint_record'. The two
@@ -277,6 +277,31 @@ export function makeWorkerMaintSource(token, workerId = null) {
       } catch (e) {
         if (looksOffline(e)) return fallback();
         console.warn('[worker-maint] schedules unavailable:', e && e.message);
+        return [];
+      }
+    },
+
+    /* The rows a Field Conductor added to a month the office never planned.
+       Merged onto the list by periodTasks; see extraTasks.js for why they do
+       not live in the plan itself.
+
+       EVERY FAILURE IS AN EMPTY LIST and never a throw. The list of work is
+       the office's plan, and this is an addition to it: a database that has
+       not run the SQL, a refusal, a function PostgREST has not reloaded yet
+       — none of those may take the to-do list away from somebody standing in
+       a plot. Offline it answers from the cache like the plan does. */
+    async loadExtraTasks(_keys, monthLabel) {
+      const fallback = () => (cachedExtraTasks(workerId, monthLabel) || { rows: [] }).rows;
+      if (!isOnline()) return fallback();
+      try {
+        const rows = (await api.extraTasks(token)).filter(
+          (r) => String((r && r.month) || '') === String(monthLabel || '')
+        );
+        cacheExtraTasks(workerId, monthLabel, rows);
+        return rows;
+      } catch (e) {
+        if (looksOffline(e)) return fallback();
+        console.warn('[worker-maint] extra tasks unavailable:', e && e.message);
         return [];
       }
     },

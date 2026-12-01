@@ -768,6 +768,122 @@ own header warns about, met inside the file that warns about it.
 **Nothing to run in the database**, and nothing to bump: this repository is
 built by CI, so there is no `?v=` on anything here.
 
+### AND A PLOT THE OFFICE NEVER PLANNED AT ALL: the FC adds the row
+
+The replant work above ends by saying the worker's list is the office
+schedule and nothing else. The office took the next step off that sentence
+themselves: *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工人才
+开始做就有track record了"*.
+
+**THE CONDUCTOR COULD ALREADY RECORD IT, WHICH IS WHY THIS IS ABOUT THE
+WALK.** His own plot picker is `shared_plots` and not the plan, so a job on a
+plot the office could not name on the 1st has always been keyable at his end
+— and the record then carries HIS morning: no worker, and no track. A GPS
+line is recorded by the person who walks the plot, and until there is a row
+on the worker's list there is no way for that person to record anything.
+
+**IT IS NOT WRITTEN INTO THE PLAN, and that was the decision rather than a
+detail of it.** `nops_maint_state.payload` is written WHOLE by the office's
+Work Maintenance page on every Save Schedule, so a row a phone put inside it
+is one the next office save drops silently — possibly while somebody is
+standing in the plot. So the rows live in `nops_maint_extra_tasks` beside the
+plan and are merged on the phone, which is the same shape the replant chips
+already use: `src/modules/maintenance/extraTasks.js` is the whole rule, pure,
+rows in and rows out.
+
+**TWO READERS, ONE RULE, AND THAT IS WHY THE MERGE IS A FILE OF ITS OWN.**
+The worker holds the plan as ONE flat list (`periodTasks`) and the conductor
+holds it as one list per work type (`tasksByWeek`), so the question *is this
+job already planned* is asked in two shapes. Asked twice it would drift, and
+the drift has exactly one symptom: the conductor presses Add, the office keys
+the same row, and his copy stands on his screen alone. `plannedHas` is that
+question and `withExtraByJob` is the conductor's half of it.
+
+Seven things in it, and five are rules this file already has:
+
+- **THE PLAN WINS.** The office keying the very row he added is the ordinary
+  way one of these ends, and the same job twice on one list is the job done
+  twice — the one failure this screen must not have.
+- **MATCHED ON THE CHEMICAL AS WELL AS THE PLOT.** P and D are two sprays on
+  one plot in one week and this system has always told them apart by their
+  chemical, so suppressing on the plot alone would take his D spray off the
+  moment the office keyed the P. The one case that cannot be told apart is a
+  row carrying NO chemical: there is nothing to compare, so any planned row
+  for that job and plot stands it down — erring towards one row rather than
+  two, because a row lost is a row somebody can see is missing and add
+  again, and a row twice is a plot sprayed twice.
+- **THE CHEMICAL IS THE OFFICE'S OWN, TAKEN OFF THE PLAN, and never typed.**
+  A conductor adding a thirteenth plot to a round of twelve is adding it to
+  THAT round, so the answer is the distinct chemicals the planned rows
+  carry — which cannot come to disagree with them, where a second derivation
+  off the payload could. Where the office planned nothing for the week there
+  is nothing to take and the row carries none, which is honest and is what a
+  weeding row has always looked like. A chemical keyed by hand would be a
+  second spelling of one the office already named, and the two would not
+  pair when the record reaches the office.
+- **A REMOVAL IS A RECORD AND NEVER A DELETE**, and the unique index is
+  PARTIAL on `removed_at` so the same plot can be added again afterwards.
+  Same choice the rejected signup and the admin-closed plot made.
+- **THE CROSS IS A SIBLING OF THE CHIP, never a child.** The chip opens the
+  row, so a cross inside it fires both — and a button inside a button is not
+  a thing a browser will draw anyway.
+- **IT IS A PANEL AND NEVER A `prompt()`.** A prompt is dismissed out of
+  habit, and a cancel that looks like a save is the one shape this screen
+  must not have.
+- **THE BOUNDARY IS ASKED ON THE PHONE AND IN THE DATABASE.**
+  `worker_extra_tasks` scopes by PLOT — not merely by nursery, which
+  `worker_schedules` does — because `worker_submit_maint` refuses a save
+  against a plot `worker_plots` does not return and raises 42501. A row
+  offered outside the boundary is a plot somebody walks and is only then
+  refused for, AFTER the walk.
+
+**THE DIAL'S OWN RULE HAD TO BEND, and it is named rather than buried.**
+*"Nothing due is nothing to record, so the column is not a target"* was right
+for as long as the form could only confirm what the office had planned. A
+conductor who may add needs to reach exactly the sheet with no plots on it —
+a job the office planned nothing for is the likeliest place a row is missing
+— so `canAdd` makes an empty column pressable for him. Still greyed, because
+nothing is due.
+
+**MAY HE? `maySchedule && mayRecord` and nothing narrower**, which is exactly
+*this person reads the plan and records work against it* — the two things an
+added row sits between. It is DELIBERATELY NOT a switch of its own: every key
+in `MAINT_FUNCTION_DEFAULT` defaults ON, so a new one would be handed to
+everybody on the morning it shipped and would have to be added to the
+office's own copy in the other repository before it could be narrowed at all.
+The day they want it narrowed, that is the one line. **A worker cannot add**
+by construction rather than by a rule — `workerMaintSource` has no
+`addExtraTask`, so the button is not there.
+
+**WHAT IT COSTS, and both are named: the store figures do not move**, because
+`weekUsage` is the office's own arithmetic over the payload and an added plot
+is not in it — so a conductor who adds a plot draws its chemical knowing he
+added it. And **the office sees nothing until the work is done**, which is
+their own answer (*"工人做了才出现"*): the record arrives, the conductor
+verifies it, and the Work Maintenance page turns a verified record matching
+no planned round into a row of its own. No office screen was added for this.
+
+**And where the row lands is the SORT'S business.** `periodTasks` orders the
+whole list by plot and then by work type at its foot, so pushing is enough —
+an added row reads as an ordinary row among its plot's other jobs. Splicing
+it in by hand was tried first and was a second, worse copy of that ordering.
+
+**THE SQL SHIPS WITH THIS** —
+`shared/RUN_ME_fc_adds_a_row_for_the_worker.sql` in the office repository, and
+a worker is `anon`, so there was no way to do this without one. A database
+that has not run it answers an EMPTY LIST on every read, so the board behaves
+exactly as it did before; a PRESS is refused by name and the message says
+which file to run, because a swallowed press reads as a broken button rather
+than an unset one.
+
+`tests/the_fc_adds_a_row_for_the_worker.cjs` is 58 checks and **34 fail on
+the previous build**, the headline one in the office's own terms. Its
+`safeAsync` is there because `safe` around a dynamic `import` is not safe at
+all — the callback hands back a promise, so the throw lands on the `await`
+outside it and **took the harness down** on the previous code, where
+`extraTasks.js` does not exist. Same trap the file beside it warns about, met
+again.
+
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
 It is what `isKnownRole` asks, and `isGeneralWorker` reads that to decide

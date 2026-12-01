@@ -38,9 +38,28 @@ export default function WorkSheet({
      holding the phone. All on unless somebody said otherwise; GPS off unless
      somebody asked for it. See modules/maintenance/functions.js. */
   showBatches = true, showGps = false, showRemark = true,
+  /* ── A ROW THE OFFICE DID NOT PLAN ───────────────────────────────────────
+     The office: *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工
+     人才开始做就有track record了"*. Handed in only where the conductor may
+     schedule, and absent on the Worker Portal, which reads this plan rather
+     than writing it.
+
+     `addPlots` is the plots he may choose from — every plot of the nursery
+     this sheet is about, less the ones already on it. `addChemicals` is the
+     chemicals the OFFICE already named for this job and week; see
+     MaintenanceModule for why they are taken off the plan rather than
+     derived from the config a second time. */
+  addPlots = null, addChemicals = null, onAddPlot = null, onRemovePlot = null,
 }) {
   const { t, lang } = useLang();
   const [plot, setPlot] = useState(null);      // the task being recorded
+  /* The add panel. Closed until somebody presses the button, and it is a
+     PANEL rather than a prompt: a prompt is dismissed out of habit, and a
+     cancel that looks like a save is the one shape this screen must not
+     have. Same rule the keyed seal and the not-done job already follow. */
+  const [adding, setAdding] = useState(false);
+  const [addPlot, setAddPlot] = useState('');
+  const [addChem, setAddChem] = useState('');
   const [batches, setBatches] = useState([]);
   const [remark, setRemark] = useState('');
   // One entry per slot, null where the slot is still empty — so a photo keeps
@@ -69,7 +88,18 @@ export default function WorkSheet({
     setPhotos(Array(MAX_PHOTOS).fill(null));
     setWorkedBy([]);
     setGps(null);
+    setAdding(false);
   }, [workType.key, week]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Opened on the office's own answer where there is exactly one, so the
+     ordinary case is one press. A list of two — the pest spray and the
+     disease spray — is a question only he can answer, so nothing is chosen
+     for him. */
+  useEffect(() => {
+    const list = addChemicals || [];
+    setAddChem(list.length === 1 ? list[0] : '');
+    setAddPlot('');
+  }, [adding, workType.key, week]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Plots the schedule asks for twice this week — the pest spray and the
   // disease spray. Only those chips need the chemical spelt out under them.
@@ -135,23 +165,36 @@ export default function WorkSheet({
         {/* The plots the schedule asks for */}
         <div className="px-5 pt-4">
           <div className={label}>{t('mt.plotsToDo', { n: numText(tasks.length) })}</div>
-          {tasks.length === 0 ? (
+          {tasks.length === 0 && !onAddPlot ? (
             <div className="text-[13px] font-bold text-slate-400 py-2">{t('mt.nothingDue')}</div>
           ) : (
             <div className="flex flex-wrap gap-2">
+              {tasks.length === 0 && (
+                <span className="text-[13px] font-bold text-slate-400 py-2 w-full">{t('mt.nothingDue')}</span>
+              )}
               {tasks.map((x, i) => {
                 const done = isDone(x);
                 const on = plot && taskKey(plot) === taskKey(x);
                 const locked = done && !isAdmin;
-                return (
-                  <button key={taskKey(x) + i}
+                /* An added row's cross is a SIBLING of the chip and never a
+                   child: a button inside a button is not a thing a browser
+                   will draw, and inside the anchor every press would both
+                   remove the row and open it. Same rule the rejected signup
+                   and the audit board's × follow. */
+                const mine = x.extraId != null;
+                const chip = (
+                  <button
                     disabled={locked}
-                    title={locked ? t('mt.alreadyRecorded') : undefined}
+                    title={locked ? t('mt.alreadyRecorded')
+                           : mine ? (x.addedBy ? t('mt.addedBy', { who: x.addedBy }) : t('mt.addedByMe'))
+                           : undefined}
                     onClick={() => canOpen(x) && pick(x)}
                     className={`px-3 py-2 rounded-xl text-[13px] font-black border-2 transition-colors text-left ${
+                      mine ? 'pr-6' : ''} ${
                       on ? 'bg-emerald-600 text-white border-emerald-700'
                          : locked ? 'bg-slate-50 text-slate-400 border-slate-200 cursor-default'
                          : done ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                         : mine ? 'bg-white text-slate-700 border-dashed border-slate-300'
                                 : 'bg-white text-slate-700 border-slate-200'}`}>
                     {done ? <Icon name="check" className="w-3 h-3 inline-block mr-0.5" /> : ''}{x.plot}
                     {twiceOver.has(x.plot) && x.chemical && (
@@ -162,7 +205,99 @@ export default function WorkSheet({
                     )}
                   </button>
                 );
+                if (!mine || !onRemovePlot) return <span key={taskKey(x) + i}>{chip}</span>;
+                return (
+                  <span key={taskKey(x) + i} className="relative inline-flex">
+                    {chip}
+                    <button type="button"
+                      title={t('mt.removePlot', { plot: x.plot })}
+                      aria-label={t('mt.removePlot', { plot: x.plot })}
+                      onClick={() => {
+                        /* The row is a RECORD and not a delete, so this is
+                           reversible and needs no second screen to undo —
+                           but it is still work leaving somebody's list, so
+                           it is asked for. */
+                        if (window.confirm(t('mt.removePlot', { plot: x.plot }))) onRemovePlot(x);
+                      }}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-200 text-slate-600
+                                 text-[11px] font-black leading-none flex items-center justify-center">×</button>
+                  </span>
+                );
               })}
+              {onAddPlot && !adding && (
+                <button type="button" onClick={() => setAdding(true)}
+                  className="px-3 py-2 rounded-xl text-[13px] font-black border-2 border-dashed
+                             border-teal-300 text-teal-700 bg-teal-50">
+                  {t('mt.addPlot')}
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* ── The add panel ──────────────────────────────────────────────
+              For the whole nursery, like every other row of the plan: the
+              office answered that themselves — *"整个 nursery(跟现在一样)"*
+              — so it is a job, a plot and a week and nothing else. It is not
+              assigned to a person. */}
+          {onAddPlot && adding && (
+            <div className="mt-3 rounded-2xl border-2 border-teal-200 bg-teal-50/60 p-3 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-black text-teal-800">{t('mt.addPlotTitle')}</div>
+                  <div className="text-[10px] font-bold text-teal-700/80 leading-snug">{t('mt.addPlotHint')}</div>
+                </div>
+                <button type="button" onClick={() => setAdding(false)}
+                  className="w-7 h-7 rounded-lg bg-white/70 text-slate-500 font-black shrink-0
+                             flex items-center justify-center"><Icon name="close" className="w-3.5 h-3.5" /></button>
+              </div>
+
+              {(addPlots || []).length === 0 ? (
+                <div className="text-[12px] font-bold text-slate-500">{t('mt.addPlotNone')}</div>
+              ) : (
+                <>
+                  <div>
+                    <span className={label}>{t('mt.addPlotPick')}</span>
+                    <select value={addPlot} onChange={(e) => setAddPlot(e.target.value)}
+                      className="w-full rounded-xl border-2 border-slate-200 bg-white px-3 py-2.5 text-[14px] font-bold text-slate-800">
+                      <option value="">—</option>
+                      {(addPlots || []).map((p) => <option key={p} value={p}>{p}</option>)}
+                    </select>
+                  </div>
+
+                  {/* The office's own chemical for this job and week. Never
+                      typed: a chemical keyed by hand is a second spelling of
+                      one the office already named, and the two would not
+                      pair when the record reaches the office. Where they
+                      named none, the row carries none — which is honest, and
+                      is what a weeding row has always looked like. */}
+                  <div>
+                    <span className={label}>{t('mt.addPlotChem')}</span>
+                    {(addChemicals || []).length === 0 ? (
+                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12px] font-bold text-slate-400">
+                        {t('mt.addPlotChemNone')}
+                      </div>
+                    ) : (addChemicals || []).length === 1 ? (
+                      <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[13px] font-bold text-slate-700">
+                        {addChemicals[0]}
+                      </div>
+                    ) : (
+                      <select value={addChem} onChange={(e) => setAddChem(e.target.value)}
+                        className="w-full rounded-xl border-2 border-slate-200 bg-white px-3 py-2.5 text-[14px] font-bold text-slate-800">
+                        <option value="">—</option>
+                        {(addChemicals || []).map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    )}
+                  </div>
+
+                  <button type="button"
+                    disabled={saving || !addPlot || ((addChemicals || []).length > 1 && !addChem)}
+                    onClick={() => onAddPlot({ plot: addPlot, chemical: addChem || null })}
+                    className="w-full rounded-2xl bg-teal-600 disabled:bg-slate-300 text-white font-black
+                               uppercase tracking-widest text-[12px] py-3">
+                    {saving ? t('common.saving') : t('mt.addPlotGo')}
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
