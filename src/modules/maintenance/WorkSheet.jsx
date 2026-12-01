@@ -46,9 +46,9 @@ export default function WorkSheet({
 
      `addPlots` is the plots he may choose from — every plot of the nursery
      this sheet is about, less the ones already on it. `addChemicals` is the
-     chemicals the OFFICE already named for this job and week; see
-     MaintenanceModule for why they are taken off the plan rather than
-     derived from the config a second time. */
+     chemicals the OFFICE named on their schedule, as
+     `{ chemical, week, own }` and in the order they are to be offered; see
+     `chemicalsForAdd` in extraTasks.js for the walk over the rounds. */
   addPlots = null, addChemicals = null, onAddPlot = null, onRemovePlot = null,
 }) {
   const { t, lang } = useLang();
@@ -60,6 +60,22 @@ export default function WorkSheet({
   const [adding, setAdding] = useState(false);
   const [addPlot, setAddPlot] = useState('');
   const [addChem, setAddChem] = useState('');
+  /* The chemicals on offer, as objects. A plain string is still read, so a
+     caller from before the rounds walk existed behaves exactly as it did. */
+  const chemOpts = (addChemicals || [])
+    .map((c) => (typeof c === 'string' ? { chemical: c, own: true } : c))
+    .filter((c) => c && c.chemical);
+  const chemLabel = (c) => (!c ? ''
+    : (c.own ? c.chemical : `${c.chemical} · ${t('mt.addPlotChemRound', { n: c.week })}`));
+  /* ONE ANSWER NEEDS NO PICKING, AND IT STILL HAS TO BE STORED. The panel
+     showed a lone chemical as text and then sent null, so the commonest case
+     of all — one chemical named for the round — wrote a row with the office's
+     own spelling missing from it, which is the one field that tells two P & D
+     sprays of a plot apart. A pick that is no longer on offer (the sheet
+     moved under it) counts as no pick rather than as itself. */
+  const chemPick = chemOpts.length === 1
+    ? chemOpts[0].chemical
+    : (chemOpts.some((c) => c.chemical === addChem) ? addChem : '');
   const [batches, setBatches] = useState([]);
   const [remark, setRemark] = useState('');
   // One entry per slot, null where the slot is still empty — so a photo keeps
@@ -264,34 +280,44 @@ export default function WorkSheet({
                     </select>
                   </div>
 
-                  {/* The office's own chemical for this job and week. Never
+                  {/* The office's own chemical, off their schedule. Never
                       typed: a chemical keyed by hand is a second spelling of
                       one the office already named, and the two would not
                       pair when the record reaches the office. Where they
                       named none, the row carries none — which is honest, and
-                      is what a weeding row has always looked like. */}
+                      is what a weeding row has always looked like.
+
+                      AN OPTION FROM ANOTHER ROUND SAYS SO. They can now come
+                      from more than one — this round first, then the ones
+                      coming up, which is what the office asked for — so an
+                      option that is not this week's wears its round. The
+                      chemical STORED is the bare one either way: the round is
+                      the row's own week_no, and a label inside the string
+                      would be a spelling the office never wrote. */}
                   <div>
                     <span className={label}>{t('mt.addPlotChem')}</span>
-                    {(addChemicals || []).length === 0 ? (
+                    {chemOpts.length === 0 ? (
                       <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[12px] font-bold text-slate-400">
                         {t('mt.addPlotChemNone')}
                       </div>
-                    ) : (addChemicals || []).length === 1 ? (
+                    ) : chemOpts.length === 1 ? (
                       <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[13px] font-bold text-slate-700">
-                        {addChemicals[0]}
+                        {chemLabel(chemOpts[0])}
                       </div>
                     ) : (
                       <select value={addChem} onChange={(e) => setAddChem(e.target.value)}
                         className="w-full rounded-xl border-2 border-slate-200 bg-white px-3 py-2.5 text-[14px] font-bold text-slate-800">
                         <option value="">—</option>
-                        {(addChemicals || []).map((c) => <option key={c} value={c}>{c}</option>)}
+                        {chemOpts.map((c) => (
+                          <option key={c.chemical} value={c.chemical}>{chemLabel(c)}</option>
+                        ))}
                       </select>
                     )}
                   </div>
 
                   <button type="button"
-                    disabled={saving || !addPlot || ((addChemicals || []).length > 1 && !addChem)}
-                    onClick={() => onAddPlot({ plot: addPlot, chemical: addChem || null })}
+                    disabled={saving || !addPlot || (chemOpts.length > 1 && !chemPick)}
+                    onClick={() => onAddPlot({ plot: addPlot, chemical: chemPick || null })}
                     className="w-full rounded-2xl bg-teal-600 disabled:bg-slate-300 text-white font-black
                                uppercase tracking-widest text-[12px] py-3">
                     {saving ? t('common.saving') : t('mt.addPlotGo')}

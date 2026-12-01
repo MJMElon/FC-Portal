@@ -28,6 +28,9 @@
  *     button is a write nobody can see.
  */
 import { WORK_TYPES } from './helpers.js';
+/* schedule.js imports nothing either, so this file stays unit-testable in
+   plain node — which is the whole reason the rule lives here. */
+import { WEEKS, mergeWeekTasks, roundChemicals } from './schedule.js';
 /* The SAME plot rule the rest of the module compares with, and it KEEPS THE
    DASH on purpose: B3 and B3-R are two plots with two balances, so a key
    that folded them together would stand a conductor's B3-R row down the
@@ -162,4 +165,66 @@ export function plannedHas(tasks) {
     (chemKey(chemical)
       ? exact.has(`${workTypeKey}|${plotKey(plot)}|${chemKey(chemical)}`)
       : byJobPlot.has(`${workTypeKey}|${plotKey(plot)}`));
+}
+
+/**
+ * WHICH CHEMICALS THE ADD PANEL MAY OFFER, and in what order.
+ *
+ * The office, over a plot transplanted mid-month: *"add plot过后的chemical 从
+ * schedule拿 例如N16 15号做好transplant 要做pxd 但schedule里面没有 你就去
+ * schedule里面看接下来被安排的round有什么然后pull进来这个drop down"*.
+ *
+ * It was the planned ROWS of this week and nothing else, which answers with
+ * NOTHING in exactly the case the panel exists for: a plot transplanted on
+ * the 15th needs its first spray, and the office put nobody on that round —
+ * so the conductor was offered no chemical at all and the row carried none.
+ * A row with no chemical is honest but it is the weaker answer, and on P & D
+ * it is the one field that tells two sprays of one plot apart.
+ *
+ * So the walk is THIS ROUND FIRST, then the rounds AFTER it, then the rounds
+ * BEFORE it nearest-first, and at each one:
+ *
+ *   · the chemicals the office's own ticked ROWS carry — what they actually
+ *     planned for the plots they keyed, combinations included;
+ *   · then the chemicals their CONFIG names for the round, which is the half
+ *     a round with nobody on it still has (see roundChemicals).
+ *
+ * Three things in it:
+ *
+ * **THE EARLIER ROUNDS ARE OFFERED LAST AND ARE NOT LEFT OUT.** The office
+ * said *接下来*, and upcoming is what leads; but a month whose rounds were
+ * all keyed early would then offer nothing while the office has named the
+ * chemical perfectly well, and an empty dropdown is the fault this change is
+ * for. Nearest-first, so round 2 comes before round 1 when standing in 3.
+ *
+ * **THE ROUND RIDES ON THE OPTION AND NOT ON THE STRING.** The stored
+ * chemical is the office's own spelling and nothing else, or it would not
+ * pair when the record reaches them; `week` is there so the panel can SAY
+ * which round an option was taken from, which it has to once they can come
+ * from more than one.
+ *
+ * **WHAT IT COSTS, named rather than buried: an added row can carry a LATER
+ * round's chemical.** It is filed in the week the conductor is standing in,
+ * because that is when the work has to be done, so the office may see a
+ * week-3 row spelled with round 4's spray. That is their own instruction,
+ * and the alternative — moving the row to round 4 — is a row the worker
+ * cannot reach today, which is the whole thing this was built to fix.
+ */
+export function chemicalsForAdd(schedule, workTypeKey, week) {
+  const rows = schedule || [];
+  const w = Number(week) || 1;
+  const order = [w, ...WEEKS.filter((x) => x > w), ...WEEKS.filter((x) => x < w).reverse()];
+  const out = [];
+  const seen = new Set();
+  const push = (c, from) => {
+    const v = String(c || '').trim();
+    if (!v || seen.has(chemKey(v))) return;
+    seen.add(chemKey(v));
+    out.push({ chemical: v, week: from, own: from === w });
+  };
+  order.forEach((x) => {
+    (mergeWeekTasks(rows, x)[workTypeKey] || []).forEach((task) => push(task && task.chemical, x));
+    rows.forEach((e) => roundChemicals(e && e.payload, x, workTypeKey).forEach((c) => push(c, x)));
+  });
+  return out;
 }

@@ -67,7 +67,7 @@ import {
   weekDates,
   weekOfDate,
 } from './schedule.js';
-import { withExtraByJob } from './extraTasks.js';
+import { withExtraByJob, chemicalsForAdd } from './extraTasks.js';
 import { numText } from '../../lib/numberText.js';
 
 /** Matches the work sheet: three photos is enough to show a job was done. */
@@ -622,23 +622,24 @@ export default function MaintenanceModule({
       .filter((n) => n && !on.has(plotKey(n)));
   }, [sheet, tasksByWeek, visiblePlots, nursery]);
 
-  /* THE CHEMICALS ARE TAKEN OFF THE PLAN, never derived from the payload a
-     second time. The office has already named what goes on this job in this
-     week — a conductor adding a thirteenth plot to a round of twelve is
-     adding it to THAT round — so the answer is the distinct chemicals the
-     planned rows carry, and it cannot come to disagree with them. Where the
-     office planned nothing at all for the week there is no chemical to take,
-     and the row carries none, which is honest and is what a weeding row has
-     always looked like. */
+  /* THE CHEMICALS ARE TAKEN OFF THE SCHEDULE, never typed and never derived
+     from the payload a second time — the office's own instruction, in their
+     own words: *"add plot过后的chemical 从schedule拿 … 你就去schedule里面看接
+     下来被安排的round有什么然后pull进来这个drop down"*. `chemicalsForAdd` is
+     the whole rule and it is pure, so the walk over the rounds is driven by
+     the test rather than read off this screen.
+
+     IT IS NARROWED TO THE NURSERY THIS SHEET IS ABOUT, the same way the plot
+     list is. On "All nurseries" `schedule` holds a row per nursery, and
+     offering BNN's spray for a UNN 1 plot would be a chemical the office
+     never named for that plot's own round. */
   const addChemicals = useMemo(() => {
     if (!sheet) return [];
-    const seen = [];
-    (mergeWeekTasks(schedule, sheet.week)[sheet.workType.key] || []).forEach((x) => {
-      const c = String((x && x.chemical) || '').trim();
-      if (c && seen.indexOf(c) === -1) seen.push(c);
-    });
-    return seen;
-  }, [sheet, schedule]);
+    const rows = nursery
+      ? schedule.filter((e) => e && nurseryKey(e.nursery) === nurseryKey(nursery))
+      : schedule;
+    return chemicalsForAdd(rows, sheet.workType.key, sheet.week);
+  }, [sheet, schedule, nursery]);
 
   async function handleAddPlot({ plot, chemical }) {
     if (!sheet || !mayAddPlot) return;

@@ -243,7 +243,10 @@ const en = {
   'mt.addPlotHint': 'For the whole nursery, like every other row. The worker records it and walks the line.',
   'mt.addPlotPick': 'Plot',
   'mt.addPlotChem': 'Chemical',
-  'mt.addPlotChemNone': 'The office named none for this week',
+  /* An option taken from another round wears it. The office: *"你就去schedule
+     里面看接下来被安排的round有什么然后pull进来这个drop down"*. */
+  'mt.addPlotChemRound': 'Round {n}',
+  'mt.addPlotChemNone': 'The office has named none for this job',
   'mt.addPlotNone': 'Every plot of this nursery is already on this week.',
   'mt.addPlotGo': 'Add',
   'mt.addedByMe': 'Added here',
@@ -1213,7 +1216,8 @@ const ms = {
   'mt.addPlotHint': 'Untuk seluruh nurseri, sama seperti baris lain. Pekerja yang rekod dan jalan garisan.',
   'mt.addPlotPick': 'Plot',
   'mt.addPlotChem': 'Racun',
-  'mt.addPlotChemNone': 'Pejabat tidak namakan apa-apa untuk minggu ini',
+  'mt.addPlotChemRound': 'Pusingan {n}',
+  'mt.addPlotChemNone': 'Pejabat tidak namakan apa-apa untuk kerja ini',
   'mt.addPlotNone': 'Semua plot nurseri ini sudah ada pada minggu ini.',
   'mt.addPlotGo': 'Tambah',
   'mt.addedByMe': 'Ditambah di sini',
