@@ -21,10 +21,11 @@
  * recorded at, and ended_at would say the job finished before it did.
  *
  * The cost is that the first fix after a long pause can be a long way from the
- * last one before it. That is already handled: a step over MAX_STEP_M is not a
- * step, it is the phone changing its mind, and addFix drops it. So a pause
- * leaves a gap in the line rather than a kilometre of false distance — which
- * is the honest drawing of what happened.
+ * last one before it. addFix allows a step as long as a brisk walk could have
+ * covered it in the time since the last kept point (maxStepAfter), so the line
+ * picks up again after a pause -- straight across the paused minutes -- rather
+ * than every later fix being dropped as a jump and the line never growing
+ * again, which is what a flat 120 m limit did.
  */
 import { addFix, trackPayload } from '../modules/maintenance/track/track.js';
 import { park, unpark } from '../modules/maintenance/track/parked.js';

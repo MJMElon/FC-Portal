@@ -1022,3 +1022,19 @@ handed to the phone by `worker_portal` and passed in as
 `pinWorker.modules`; only an explicit false hides one. The database also
 refuses a Mata Malam check-in for an untick
 (`shared/RUN_ME_worker_jobs.sql` in the office repository).
+
+## A track that dropped rough fixes picks up again
+
+*"why the route still record like this even tho the phone screen doesnt
+off"*: 108 m over 3 fixes, one straight line across a walked plot. The
+screen was on and fixes were arriving; `addFix` in
+`modules/maintenance/track/track.js` was throwing them away. A step over
+120 m from the last KEPT point was a "jump", so after a run of fixes too
+rough to keep (worse than ±60 m) the walker was more than 120 m on and every
+later fix was a jump too: the last kept point never moved again, for the
+rest of the walk. The allowance now grows with the time since the last kept
+point at a brisk walk (`maxStepAfter`, 3 m/s, never under 120 m), so a wild
+fix seconds after a good one is still dropped and a walker who kept walking
+is not. Both recorders (the worker row and the FC track map) use it. A
+resume after a pause now draws straight across the paused minutes rather
+than freezing. `tests/a_track_keeps_growing_after_dropped_fixes.cjs`.
