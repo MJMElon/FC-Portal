@@ -13,6 +13,7 @@ import {
   plotsOf,
   transplantMonthOf,
   requestText,
+  secondCullShownOn,
 } from './secondCull.js';
 
 /**
@@ -87,7 +88,14 @@ function monthLabel(ym) {
   return new Date(y, m - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
 }
 
-export default function SecondCullCard({ allowed, online }) {
+// Before the 7th of the month the card is not drawn at all, and reads nothing.
+// The gate sits outside the card so the card's own hooks always run in order.
+export default function SecondCullCard(props) {
+  if (!secondCullShownOn()) return null;
+  return <SecondCullCardBody {...props} />;
+}
+
+function SecondCullCardBody({ allowed, online }) {
   const { session, staffName } = useAuth();
   const userId = session?.user?.id || null;
   const month = monthKeyOf();
