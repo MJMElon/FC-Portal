@@ -884,6 +884,71 @@ outside it and **took the harness down** on the previous code, where
 `extraTasks.js` does not exist. Same trap the file beside it warns about, met
 again.
 
+#### AND THE CHEMICAL COMES OFF THE SCHEDULE, upcoming rounds included
+
+The office, over the panel they had just been given: *"add plot过后的chemical
+从schedule拿 例如N16 15号做好transplant 要做pxd 但schedule里面没有 你就去
+schedule里面看接下来被安排的round有什么然后pull进来这个drop down"*.
+
+**IT WAS THE PLANNED ROWS AND NOTHING ELSE, WHICH ANSWERS WITH NOTHING IN
+EXACTLY THE CASE THE PANEL EXISTS FOR.** `mergeWeekTasks` can only name a
+chemical where a plot is TICKED, because the chemical rides on the row — so
+the round a conductor is standing in, which by construction is a round the
+office put nobody on, offered him no chemical at all and the row went in
+carrying none. Honest, and the weaker answer: on P & D the chemical is the
+one field that tells two sprays of one plot apart.
+
+**THE CONFIG NAMED IT THE WHOLE TIME, and that is the deeper half of the
+fix.** `pdConfig.W3.P` is the office saying *round 3's P spray is Antracol*
+whether or not anybody is on it, and `weekTasks` never looks at it except
+through a tick. `roundChemicals` in `schedule.js` is that read —
+**spelled by the SAME expressions `weekTasks` uses**, so an added row and a
+planned one cannot come out differently and still pair when the record
+reaches the office. Change one, change the other; the test drives both over
+one payload rather than restating either.
+
+**`chemicalsForAdd` in `extraTasks.js` is the walk** — this round, then the
+rounds AFTER it, then the rounds BEFORE it nearest-first — and at each one
+the office's own ticked ROWS first (a conductor adding a thirteenth plot to a
+round of twelve is adding it to THAT round, combinations included), then the
+round's configured names.
+
+Five things in it, and three are rules this file already has:
+
+- **THE EARLIER ROUNDS ARE OFFERED LAST AND ARE NOT LEFT OUT.** The office
+  said *接下来*, so upcoming leads — but a month whose rounds were all keyed
+  early would then offer nothing while the office has named the spray
+  perfectly well, and an empty dropdown is the fault this is for.
+- **THE ROUND RIDES ON THE OPTION, NEVER IN THE STRING.** The stored chemical
+  is the office's own spelling and nothing else; `week` sits beside it so the
+  panel can SAY which round an option came from, which it has to the moment
+  they can come from more than one. A chemical spelled *"Antracol … Round 4"*
+  is a spelling the office never wrote.
+- **IT IS NARROWED TO THE SHEET'S NURSERY**, the way the plot list is. On All
+  nurseries `schedule` holds a row per nursery, and offering BNN's spray for
+  a UNN 1 plot is a chemical the office never named for that plot's round.
+- **A LONE CHEMICAL WAS SHOWN AND NOT STORED**, which was a plain fault found
+  while doing this: with exactly one option the panel drew it as text, left
+  `addChem` empty and sent `chemical: null` — so the commonest case of all
+  wrote a row with the office's own answer missing from it. `chemPick` is the
+  one place the panel decides, and a pick no longer on offer counts as no
+  pick rather than as itself.
+- **A PLAIN STRING IS STILL READ.** The options are objects now; a caller
+  from before behaves exactly as it did.
+
+**WHAT IT COSTS, named rather than buried: an added row can carry a LATER
+round's chemical.** It is filed in the week the conductor is standing in,
+because that is when the work has to be done, so the office may see a week-3
+row spelled with round 4's spray. That is their own instruction, and the
+alternative — moving the row to round 4 — is a row the worker cannot reach
+today, which is the whole thing this was built to fix.
+
+**Nothing to run in the database.** `chemical` has been a column of
+`nops_maint_extra_tasks` since it was created; the whole of this is on the
+phone. Section 15 of the test is 21 checks and **7 fail on the previous
+build**, the first in the office's own shape: *a round the office configured
+and put NOBODY on still offers its chemical*.
+
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
 It is what `isKnownRole` asks, and `isGeneralWorker` reads that to decide

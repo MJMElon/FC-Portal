@@ -381,6 +381,148 @@ const PD_D = 'Antracol 50gm';
        /periodTasks\(schedule, week, \{[^}]*extra[^}]*\}\)/.test(tasks));
   }
 
+
+  /* ── 15. The chemical comes off the SCHEDULE, upcoming rounds included ───
+     The office: *"add plot过后的chemical 从schedule拿 例如N16 15号做好
+     transplant 要做pxd 但schedule里面没有 你就去schedule里面看接下来被安排的
+     round有什么然后pull进来这个drop down"*.
+
+     THE FIXTURE IS THE ONE SHAPE THAT COULD NOT BE TESTED BEFORE: a round
+     the office CONFIGURED and put nobody on. Reading the planned rows alone
+     answers with nothing there, which is the whole fault — and a fixture
+     whose every round carries a tick passes straight over it. */
+  console.log('\n-- 15. the chemical is taken off the schedule, this round and the next --');
+  {
+    const chemicalsForAdd = et && et.chemicalsForAdd;
+    if (!chemicalsForAdd) {
+      fail++; console.log('FAIL  chemicalsForAdd is exported');
+    } else {
+      /* N16's own month: round 3 is CONFIGURED and nobody is ticked on it,
+         round 4 is configured as well. */
+      const N16 = [{
+        nursery: 'UNN 2', month: 'Nov 2026',
+        payload: {
+          pdConfig: {
+            W2: {},
+            W3: { P: 'Antracol', P_dose: 50, P_unit: 'gm',
+                  P_sticker: 'Bond', P_sticker_dose: 15, P_sticker_unit: 'mL' },
+            W4: { D: 'Monex', D_dose: 20, D_unit: 'mL' },
+          },
+          pd: { W1: {}, W2: {}, W3: {}, W4: {} },
+        },
+      }];
+      const names = (o) => (o || []).map((x) => x.chemical);
+
+      const w3 = chemicalsForAdd(N16, 'pd', 3);
+      ok('a round the office configured and put NOBODY on still offers its chemical',
+         names(w3)[0] === 'Antracol 50gm + Bond 15mL', names(w3));
+      ok('and it reads as this round own, not as somebody else',
+         !!w3[0] && w3[0].own === true && w3[0].week === 3, w3[0]);
+
+      ok('the round coming up is pulled in behind it',
+         names(w3).indexOf('Monex 20mL') === 1, names(w3));
+      ok('and is marked as another round, or the conductor cannot tell',
+         !!w3[1] && w3[1].own === false && w3[1].week === 4, w3[1]);
+
+      /* Their own sentence: the round he is standing in has nothing. */
+      const w2 = chemicalsForAdd(N16, 'pd', 2);
+      ok('a round with nothing named at all offers the UPCOMING ones',
+         names(w2).join(' | ') === 'Antracol 50gm + Bond 15mL | Monex 20mL', names(w2));
+      ok('none of them claims to be this round',
+         w2.every((x) => x.own === false), w2.map((x) => x.own));
+
+      /* 接下来 leads, and an earlier round is offered LAST rather than not at
+         all: a month keyed entirely in its first half would otherwise offer
+         nothing while the office has named the spray perfectly well. */
+      const w4 = chemicalsForAdd(N16, 'pd', 4);
+      ok('standing in the last round, its own comes first',
+         names(w4)[0] === 'Monex 20mL', names(w4));
+      ok('and the rounds behind it are offered last, nearest first',
+         names(w4)[1] === 'Antracol 50gm + Bond 15mL' && w4[1].week === 3, names(w4));
+
+      /* The office's own ticked rows are still the first answer where there
+         are any — a conductor adding a thirteenth plot to a round of twelve
+         is adding it to THAT round. */
+      const planned = chemicalsForAdd(NOV, 'pd', 3);
+      ok('a round with plots on it leads with what those rows carry',
+         names(planned).slice(0, 2).join(' | ') === PD_P + ' | ' + PD_D, names(planned));
+
+      ok('a chemical is never offered twice',
+         new Set(names(chemicalsForAdd(NOV, 'pd', 3))).size === names(planned).length, names(planned));
+
+      ok('weeding sprays nothing, so it is offered nothing',
+         chemicalsForAdd(NOV, 'weeding', 3).length === 0,
+         names(chemicalsForAdd(NOV, 'weeding', 3)));
+
+      /* The activator rides along, word for word as weekTasks spells it — a
+         round saved before it could be named still reads "Activator", so an
+         added row and a planned one come out identically. */
+      ok('manuring and inter-row read their round own columns',
+         names(chemicalsForAdd(NOV, 'manuring', 2)).join('') === 'NPK 5g'
+         && names(chemicalsForAdd(NOV, 'interrow', 2)).join('') === 'Monex 1l + Activator',
+         names(chemicalsForAdd(NOV, 'manuring', 2)).concat(names(chemicalsForAdd(NOV, 'interrow', 2))));
+
+      /* THE CHECK THAT CANNOT DRIFT: a chemical offered for a round has to
+         be spelled exactly as a PLANNED row of that round spells it, or an
+         added row carries a second spelling of the office own answer and the
+         two will not pair when the record reaches them. Driven off the
+         shipped weekTasks rather than restated. */
+      const sch = require('path').join(ROOT, 'src/modules/maintenance/schedule.js');
+      const S = await safeAsync('schedule.js loads', () => import(sch));
+      if (S && S.roundChemicals) {
+        const drift = [];
+        ['pd', 'manuring', 'interrow'].forEach((job) => {
+          const named = S.roundChemicals(NOV[0].payload, 3, job);
+          (S.weekTasks(NOV[0].payload, 3)[job] || []).forEach((task) => {
+            if (task.chemical && named.indexOf(task.chemical) === -1) drift.push(job + '|' + task.chemical);
+          });
+        });
+        ok('every planned row chemical is spelled the same way in the offer', !drift.length, drift);
+      }
+
+      /* THE ROUND RIDES ON THE OPTION AND NEVER IN THE STRING. A chemical
+         spelled "Antracol … Round 4" is a spelling the office never wrote,
+         and it would not pair when the record reaches them. */
+      ok('the chemical itself carries no round label',
+         names(w3).every((c) => !/Round/i.test(c)), names(w3));
+
+      /* Only the rows it is handed: the module narrows to the sheet nursery,
+         the same way the plot list does. */
+      const two = N16.concat([{ nursery: 'BNN', month: 'Nov 2026',
+        payload: { pdConfig: { W3: { P: 'Cyper', P_dose: 60, P_unit: 'mL' } }, pd: { W3: {} } } }]);
+      ok('it offers only the schedules it is given',
+         names(chemicalsForAdd(N16, 'pd', 3)).indexOf('Cyper 60mL') === -1
+         && names(chemicalsForAdd(two, 'pd', 3)).indexOf('Cyper 60mL') !== -1);
+
+      ok('no schedule at all is no chemical, never a throw',
+         chemicalsForAdd(null, 'pd', 3).length === 0
+         && chemicalsForAdd([{}], 'pd', 3).length === 0);
+    }
+
+    const mod = noComments(read('src/modules/maintenance/MaintenanceModule.jsx'));
+    ok('the sheet asks the shared rule rather than restating it',
+       /chemicalsForAdd\(rows, sheet\.workType\.key, sheet\.week\)/.test(mod));
+    ok('and narrows it to the nursery the sheet is about',
+       /nurseryKey\(e\.nursery\) === nurseryKey\(nursery\)/.test(mod));
+
+    /* The commonest case of all: ONE chemical named for the round. The panel
+       showed it as text and sent null, so the row went in with the office's
+       own spelling missing from it. */
+    const ws = noComments(read('src/modules/maintenance/WorkSheet.jsx'));
+    ok('a lone chemical is STORED and not merely shown',
+       /chemOpts\.length === 1\s*\?\s*chemOpts\[0\]\.chemical/.test(ws));
+    ok('and the press sends what the panel decided',
+       /chemical: chemPick \|\| null/.test(ws) && !/chemical: addChem \|\| null/.test(ws));
+    ok('an option from another round is labelled with it',
+       /mt\.addPlotChemRound/.test(ws));
+    ok('the label is still never a text box',
+       !/addChem.*type="text"/.test(ws));
+
+    const i18n = read('src/i18n.js');
+    ok('the round label is in both languages',
+       (i18n.match(/'mt\.addPlotChemRound'/g) || []).length === 2);
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
