@@ -145,3 +145,19 @@ export function doneByNursery(rows) {
   for (const r of rows || []) out[r.nursery] = r;
   return out;
 }
+
+/* THE NURSERY CASE, as the office Batch Record page writes it -- the two
+   must agree, because whichever page opens the case first is the one that
+   stands. Plots in order, each with its batches; empty when nothing is due. */
+export function nurseryCaseText(month, nursery, list) {
+  const byPlot = plotsOf(list);
+  if (!byPlot.length) return { plots: '', body: '' };
+  const [y, m] = month.split('-').map(Number);
+  const label = new Date(y, m - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+  const lines = byPlot.map((p) => `${p.plot}: batch ${p.batches.slice().sort((a, b) => batchNumber(a) - batchNumber(b)).join(', ')}`);
+  return {
+    plots: byPlot.map((p) => p.plot).join(', '),
+    body: `2nd cull (Pusing Polibeg) due in ${label}, ${nursery}\n\n${lines.join('\n')}`
+      + '\n\nResolve this case when the 2nd cull of every plot above is done.',
+  };
+}
