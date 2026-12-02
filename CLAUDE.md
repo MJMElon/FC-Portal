@@ -1075,6 +1075,9 @@ mine first.
   queued and says how many are already in the cloud. It refuses the server
   half while a DO of this order is still in the DO queue, because the
   server would read those seals as free.
+- **Sync re-reads EVERY order this phone holds seals for**, not only the
+  open one, so a scan record deleted in Supabase leaves the front page
+  without each order being opened.
 - **The table is the answer for anything synced**: on every read of the
   order, a seal the table has not got and the outbox is not holding comes
   off the phone, whichever point it names (`reconcileWithServer`, the

@@ -159,9 +159,11 @@ export default function ScanModule() {
       .catch(() => {});
   }
 
-  /* SYNC sends what is waiting -- the DOs, and the scans whose DO has been
-     issued (a scan with no DO yet is skipped and stays on the phone) -- and
-     brings the latest back. */
+  /* SYNC sends what is waiting -- the DOs and every queued scan -- and
+     brings the latest back. Every order on the list that this phone holds
+     seals for is read again too, not only the open one, so a scan record
+     deleted in the database (or reset at another place) leaves the front
+     page without anybody having to open each order. */
   const sync = useCallback(async () => {
     setSyncing(true);
     try {
@@ -170,6 +172,11 @@ export default function ScanModule() {
       await flushScanRecords().catch(() => {});
       const a = activeRef.current;
       if (a) pullServerScans(a.id, a.memberIds || [a.id], true);
+      (consentsRef.current || []).forEach((c) => {
+        if (a && c.id === a.id) return;
+        const held = (progressRef.current || {})[c.id];
+        if (held && (held.seen || []).length) pullServerScans(c.id, c.memberIds || [c.id], false);
+      });
       const [data, today] = await Promise.all([fetchConsents(), fetchTodayBookingALs().catch(() => null)]);
       setServerConsents(data);
       if (today) setTodayALs(today);
