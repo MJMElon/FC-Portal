@@ -24,7 +24,7 @@ export default function HistoryDialog({
   const { t, lang } = useLang();
   const [month, setMonth] = useState('');       // '' = every month
   const [work, setWork] = useState('');         // '' = every job
-  const [day, setDay] = useState('');           // '' = every day, else YYYY-MM-DD
+  const [order, setOrder] = useState('new');    // 'new' = newest date first, 'old' = oldest first
   const [plot, setPlot] = useState('');         // '' = every plot, else plotKey
 
   useEffect(() => {
@@ -61,10 +61,13 @@ export default function HistoryDialog({
     () => (records || []).filter(
       (r) => (!month || monthLabelOf(r.work_date) === month)
           && (!work || r.work_type === work)
-          && (!day || String(r.work_date || '').slice(0, 10) === day)
           && (!plot || plotKey(r.plot_name) === plot)
-    ),
-    [records, month, work, day, plot]
+    ).sort((a, b) => {
+      const da = String(a.work_date || ''), db = String(b.work_date || '');
+      const c = da < db ? -1 : da > db ? 1 : (Number(a.id) || 0) - (Number(b.id) || 0);
+      return order === 'old' ? c : -c;
+    }),
+    [records, month, work, plot, order]
   );
 
   return (
@@ -102,16 +105,11 @@ export default function HistoryDialog({
                 {plots.map((p) => <option key={p.k} value={p.k}>{p.label}</option>)}
               </CfSelect>
             </div>
-            <div className="flex items-center gap-1">
-              <input type="date" value={day} onChange={(e) => setDay(e.target.value)}
-                     aria-label={t('mt.anyDate')} title={t('mt.anyDate')}
-                     className="h-[44px] rounded-xl border border-slate-200 bg-white px-3 text-[14px] font-bold text-slate-700" />
-              {day && (
-                <button type="button" onClick={() => setDay('')} aria-label={t('mt.anyDate')}
-                        className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center">
-                  <Icon name="close" className="w-3.5 h-3.5" />
-                </button>
-              )}
+            <div className="w-[150px]">
+              <CfSelect value={order} onChange={(e) => setOrder(e.target.value)}>
+                <option value="new">{t('mt.newestFirst')}</option>
+                <option value="old">{t('mt.oldestFirst')}</option>
+              </CfSelect>
             </div>
             <span className="ml-auto self-center text-[11px] font-black text-slate-400 uppercase tracking-widest">
               {t('mt.nRecords', { n: shown.length })}
