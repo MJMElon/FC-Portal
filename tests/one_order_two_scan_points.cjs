@@ -272,7 +272,7 @@ console.log('\n5. Reset takes this order\'s queued scans with no DO out of the o
     yes(k.progress.seen.includes('004187'), 'an earlier scan the table still has is kept');
     const d = L.reconcileWithServer({ ...base, doSeals: ['004187'] }, [], 'sp-me', 9, new L.Set());
     yes(d.progress.seen.includes('004187'), 'a seal already on a DO is never dropped');
-    yes(/waitingScanCodes\(scanIds\)/.test(SRC) && /reconcileWithServer\([^)]*waiting\)/.test(SRC), 'the scan screen hands the outbox to the reconcile');
+    yes(/waitingScanCodes\(scanIds\)/.test(SRC) && /reconcileWithServer\([^;]*waiting, doQueuedFor/.test(SRC), 'the scan screen hands the outbox to the reconcile');
   }
 
   console.log('\n8. BB0RS8: every scanned seal already on a DO, 299 still to collect');
@@ -298,6 +298,21 @@ console.log('\n5. Reset takes this order\'s queued scans with no DO out of the o
     is(L.orderRoomLeft(half, 3000, 2701), 0, '(a read cut at 1,000 is what left it at nought)');
     yes(/sealsForNextDO\(consent\)\.length/.test(SRC), 'the scanner counts what is waiting off the DO list, not issued minus scanned');
     yes(!/if \(sealFeatureLive\(\)\) \{\s*fetchSealsOnDO/.test(SRC), 'and reads which seals are on a DO on every phone');
+  }
+  console.log('\n-- 12. a DO deleted in Supabase with its scan rows takes its seals off --');
+  {
+    let p = L.addBarcodes(L.defaultProgress(), ['004194', '004195'], (code) => ({ code, time: '-' }));
+    p = L.markPoint(p, ['004194'], 'sp-ruth', 'Ruth Wong');
+    p = L.markPoint(p, ['004195'], 'sp-joyce2', 'Joyce Yii');
+    p = L.markSealsOnDO(p, ['004194', '004195']);
+    const gone = L.reconcileWithServer(p, [], 'sp-me', 9, new Set(), false);
+    is(gone.dropped.sort(), ['004194', '004195'], 'both seals the table no longer has come off, though the phone had them on a DO');
+    is((gone.progress.seen || []).length, 0, 'and the card reads nought');
+    is(gone.progress.doSeals, [], 'and its DO list forgets them');
+    is(L.reconcileWithServer(p, [], 'sp-me', 9, new Set(), true).dropped, [], 'a DO of this order still queued on the phone keeps them');
+    is(L.reconcileWithServer(p, [], 'sp-me', 9, new Set()).dropped, [], 'a caller that cannot say keeps them');
+    is(L.reconcileWithServer(p, [{ barcode: '004194' }, { barcode: '004195' }], 'sp-me', 9, new Set(), false).dropped, [], 'seals the table still has stay');
+    yes(/doQueuedFor\(cardId\)/.test(SRC), 'the scanner says whether a DO of the order is queued');
   }
   finish();
 })().catch((e) => { fail('harness died: ' + e.message); finish(); });

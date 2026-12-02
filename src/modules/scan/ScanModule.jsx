@@ -391,6 +391,14 @@ export default function ScanModule() {
     }).catch(() => {});
   }
 
+  /* Is a DO of this card's order still waiting on this phone to be sent?
+     Undefined when the card is not known, so nothing on a DO moves. */
+  function doQueuedFor(cardId) {
+    const c = (consentsRef.current || []).find((x) => x.id === cardId);
+    if (!c || !c.al_number) return undefined;
+    try { return queuedDOALs().has(c.al_number); } catch (_) { return undefined; }
+  }
+
   function pullServerScans(cardId, scanIds, say) {
     markServerDOSeals(cardId, scanIds);
     /* The outbox is read BEFORE the table: a seal sent in between is then
@@ -399,7 +407,7 @@ export default function ScanModule() {
       /* Counted off the ref, outside the updater: React runs an updater when
          it renders, which is after the message below would be decided. */
       const before = (progressRef.current || {})[cardId] || defaultProgress();
-      const gone = reconcileWithServer(notePoints(before, rows), rows, pointRef.current.id, 0, waiting).dropped.length;
+      const gone = reconcileWithServer(notePoints(before, rows), rows, pointRef.current.id, 0, waiting, doQueuedFor(cardId)).dropped.length;
       setProgress((prev) => {
         const cur = prev[cardId] || defaultProgress();
         const qty = (consentsRef.current.find((c) => c.id === cardId) || {}).qty || 0;
@@ -409,7 +417,7 @@ export default function ScanModule() {
            batch against itself as well as against what is held. */
         let next = addBarcodes(cur, rows.map((r) => r.barcode), (code, n) => ({ code, time: '–', over: n > qty }));
         next = notePoints(next, rows);
-        next = reconcileWithServer(next, rows, pointRef.current.id, qty, waiting).progress;
+        next = reconcileWithServer(next, rows, pointRef.current.id, qty, waiting, doQueuedFor(cardId)).progress;
         if (next === cur) return prev;
         next = { ...next, over: Math.max(0, next.unique - qty) };
         if (activeRef.current?.id === cardId) seenRef.current = new Set(next.seen || []);
