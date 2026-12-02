@@ -43,6 +43,32 @@ import NelosWindow from './NelosWindow.jsx';
 import VerifyWindow from './VerifyWindow.jsx';
 import CullingWindow from './CullingWindow.jsx';
 import { Train, todayProgress } from './PalmsDock.jsx';
+import { DropIcon, openSiramGo } from './SiramGo.jsx';
+import { MoonIcon, openMataMalam } from './MataMalam.jsx';
+import { supabase } from '../lib/supabase.js';
+import { dockActionOn, dockPortalOf } from '../lib/portalSettings.js';
+
+/* The Worker Portal column of System Setting, for the dock drawn over the
+   Worker Portal. The FC column comes in with the sign-in (AuthContext); this
+   one is read here, kept on the phone so a dock with no signal obeys the
+   last answer it had, and FAILS OPEN — no answer is nothing switched off. */
+const WORKER_COLUMN_KEY = 'mjm.dock.workerColumn.v1';
+function cachedWorkerColumn() {
+  try { return JSON.parse(localStorage.getItem(WORKER_COLUMN_KEY) || 'null'); } catch (e) { return null; }
+}
+async function loadWorkerColumn() {
+  try {
+    const { data, error } = await supabase
+      .from('shared_portal_settings').select('modules, actions')
+      .eq('portal', 'worker').maybeSingle();
+    if (error) return undefined;
+    const col = data ? { modules: data.modules || {}, actions: data.actions || {} } : null;
+    try { localStorage.setItem(WORKER_COLUMN_KEY, JSON.stringify(col)); } catch (e) { /* private mode */ }
+    return col;
+  } catch (e) {
+    return undefined;
+  }
+}
 
 const POS_KEY = 'mjm_dock_pos_v1';
 const SIZE = 62;      // the trigger, in px
@@ -114,10 +140,29 @@ function CullingMark() {
    nothing on the far face because it had no far face. Its styles have gone
    from index.css with it rather than being left behind unused. */
 
-export default function FloatingDock() {
-  const { mayEnter, permissions } = useAuth();
+/* `pinWorker` is the Worker Portal drawing its own coin for somebody signed
+   in with the PIN alone ({ company, token }): no staff account on the phone.
+   Such a worker is `anon` and cannot read what PALMS, the Culling Calculator,
+   NELOS or Pending Verification read, so only the two links are offered,
+   each still obeying the Worker Portal column (company). */
+export default function FloatingDock({ pinWorker } = {}) {
+  const auth = useAuth();
+  const mayEnter = pinWorker ? true : auth.mayEnter;
+  const permissions = pinWorker ? {} : auth.permissions;
+  const company = auth.company;
   const { t } = useLang();
   const location = useLocation();
+  const portal = dockPortalOf(location.pathname);
+  const [workerColumn, setWorkerColumn] = useState(cachedWorkerColumn);
+  useEffect(() => {
+    if (pinWorker || portal !== 'worker' || !mayEnter) return undefined;
+    let live = true;
+    loadWorkerColumn().then((col) => { if (live && col !== undefined) setWorkerColumn(col); });
+    return () => { live = false; };
+  }, [portal, mayEnter]);
+  /* The column of the portal this dock is standing in. */
+  const column = pinWorker ? pinWorker.company : (portal === 'worker' ? workerColumn : company);
+  const on = (action) => dockActionOn(column, action);
 
   const [pos, setPos] = useState(null);          // set on mount, once measurable
   const [dragging, setDragging] = useState(false);
@@ -146,6 +191,7 @@ export default function FloatingDock() {
      window is for; this is the badge. Fails soft to null — no badge — so a
      case log that cannot be reached never reads as "nothing pending". */
   const refreshCases = useCallback(async () => {
+    if (pinWorker) return;
     try {
       const { rows, failed } = await pendingCases({ module: 'scan' });
       setCases(failed ? null : rows.length);
@@ -165,7 +211,7 @@ export default function FloatingDock() {
   const verifySig = `${canDo(permissions, 'view') ? 1 : 0}${canMaintain(permissions, 'view') ? 1 : 0}|` +
     (allowedNurseries(permissions, 'maintenance') || []).join(',');
   const refreshVerify = useCallback(
-    async () => setVerifyCount(await pendingVerifyCount(permissions)),
+    async () => { if (!pinWorker) setVerifyCount(await pendingVerifyCount(permissions)); },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [verifySig]
   );
@@ -182,7 +228,7 @@ export default function FloatingDock() {
        cache, a phone that had ever opened PALMS kept its old list for good —
        which is how entries went on being keyed as "Stage 12" (Up-keep) weeks
        after the office took it off the list. */
-    refreshOfficeConfig().then((ok) => { if (live && ok) refreshPalms(); });
+    if (!pinWorker) refreshOfficeConfig().then((ok) => { if (live && ok) refreshPalms(); });
     return () => { live = false; };
   }, [refreshPalms]);
 
@@ -245,6 +291,8 @@ export default function FloatingDock() {
       // One thing behind the button is not a fan — tapping opens it, and
       // tapping it again is how you pop it back in, now that there is no
       // backdrop behind the window to tap instead.
+      if (soloRef.current === 'siram') { openSiramGo(); return; }
+      if (soloRef.current === 'mata') { openMataMalam(pinWorker ? pinWorker.token : undefined, { staff: !pinWorker }); return; }
       if (soloRef.current) {
         if (open === soloRef.current) closeCurrent(); else setOpen(soloRef.current);
         return;
@@ -267,23 +315,43 @@ export default function FloatingDock() {
   if (!mayEnter) return null;
   if (!pos) return null;
 
-  const mayPalms = canPalms(permissions, 'view') && !location.pathname.startsWith('/palms');
+  const staff = !pinWorker;
+  const mayPalms = staff && on('palms') && canPalms(permissions, 'view') && !location.pathname.startsWith('/palms');
   /* Nelos is not a PALMS permission. Anybody signed in to the portal can be
      sent a case, so anybody signed in can read their own list — what they
      may see inside it is nelos_my_scope()'s answer, not this button's. */
-  const mayVerify = canDo(permissions, 'view') || canMaintain(permissions, 'view');
-  const mayCulling = canCulling(permissions, 'view') && !location.pathname.startsWith('/culling');
+  const mayVerify = staff && on('verify') && (canDo(permissions, 'view') || canMaintain(permissions, 'view'));
+  const mayCulling = staff && on('culling') && canCulling(permissions, 'view') && !location.pathname.startsWith('/culling');
+  const mayNelos = staff && on('nelos');
   const actions = [];
   if (mayPalms) actions.push('palms');
-  actions.push('nelos');
+  if (mayNelos) actions.push('nelos');
   if (mayVerify) actions.push('verify');
   if (mayCulling) actions.push('culling');
+  /* Siram Go, the watering log. A LINK and not a window: it opens the form
+     in a new tab and nothing on this screen changes. Shown unless the FC
+     Portal column of System Setting, Portal View & Function, switches it
+     off (SiramGo.jsx). Last, so it fans out furthest from the thumb. */
+  /* Mata Malam, the night check-in app. A LINK like Siram Go: a new tab,
+     carrying the worker token this phone holds (MataMalam.jsx). */
+  /* Every action obeys the column of the portal it is drawn over — see
+     dockActionOn in lib/portalSettings.js. */
+  /* A worker signed in with the PIN carries the jobs ticked on their record
+     on the Worker Namelist (portal.modules). Only an explicit OFF hides one:
+     absent is on, which is every worker until somebody unticks them. The
+     database refuses a Mata Malam check-in for an untick too. A staff login
+     is not a register row, so the portal column alone decides for it. */
+  const mine = (pinWorker && pinWorker.modules) || {};
+  if (on('mata') && mine.mata_malam !== false) actions.push('mata');
+  if (on('siram') && mine.siram_go !== false) actions.push('siram');
   // One thing behind it is not a fan. Tapping opens that one thing.
   soloRef.current = actions.length === 1 ? actions[0] : null;
+  // Everything switched off for this portal: no coin with nothing behind it.
+  if (!actions.length) return null;
 
   const steaming = progress.total > 0 && progress.done >= progress.total;
   const plotsLeft = mayPalms ? Math.max(0, progress.total - progress.done) : 0;
-  const casesLeft = cases || 0;
+  const casesLeft = mayNelos ? (cases || 0) : 0;
   const verifyLeft = mayVerify ? (verifyCount || 0) : 0;
   const total = plotsLeft + casesLeft + verifyLeft;
   const label = total
@@ -322,6 +390,8 @@ export default function FloatingDock() {
 
   function choose(which) {
     setFan(false);
+    if (which === 'siram') { openSiramGo(); return; }
+    if (which === 'mata') { openMataMalam(pinWorker ? pinWorker.token : undefined, { staff: !pinWorker }); return; }
     if (open === which) closeCurrent(); else setOpen(which);
   }
 
@@ -334,6 +404,10 @@ export default function FloatingDock() {
     nelos:  { label: 'Nelos', cls: 'bg-[#efc7e2] border-[#cf6eaf]', icon: <NelosMark />, n: casesLeft },
     verify: { label: t('vrf.title'), cls: 'bg-amber-100 border-amber-400', icon: <VerifyMark />, n: verifyLeft },
     culling: { label: t('cull.title'), cls: 'bg-rose-100 border-rose-400', icon: <CullingMark />, n: 0 },
+    mata:   { label: 'Mata Malam', cls: 'bg-indigo-100 border-indigo-400',
+              icon: <span className="text-indigo-700"><MoonIcon size={22} /></span>, n: 0 },
+    siram:  { label: 'Siram Go', cls: 'bg-sky-100 border-sky-400',
+              icon: <span className="text-sky-700"><DropIcon size={22} /></span>, n: 0 },
   };
 
   return (

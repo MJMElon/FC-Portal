@@ -215,6 +215,15 @@ export async function schedules(token) {
   return unwrap(await supabase.rpc('worker_schedules', { p_token: token })) || [];
 }
 
+/* The rows a Field Conductor added to a month the office never planned.
+   Scoped by PLOT inside worker_extra_tasks and not merely by nursery:
+   worker_submit_maint refuses a save against a plot worker_plots does not
+   return, so a row offered outside the boundary is a plot somebody walks and
+   is then refused for, AFTER the walk. */
+export async function extraTasks(token) {
+  return unwrap(await supabase.rpc('worker_extra_tasks', { p_token: token })) || [];
+}
+
 export async function roster(token) {
   return unwrap(await supabase.rpc('worker_roster', { p_token: token })) || [];
 }

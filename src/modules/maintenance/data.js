@@ -4,8 +4,8 @@
 import { dataUrlToBlob } from '../../lib/image.js';
 import { PERMANENT, flushOutbox, isOnline, listJobs, looksOffline, queueJob } from '../../lib/outbox.js';
 import {
-  cacheBatches, cacheCapacity, cacheData, cacheSchedules, cacheWorkers,
-  cachedBatches, cachedCapacity, cachedData, cachedSchedules, cachedWorkers,
+  cacheBatches, cacheCapacity, cacheData, cacheExtraTasks, cacheSchedules, cacheWorkers,
+  cachedBatches, cachedCapacity, cachedData, cachedExtraTasks, cachedSchedules, cachedWorkers,
 } from './offline.js';
 import { fetchAllRows, supabase } from '../../lib/supabase.js';
 import { sortRecords, workTypeByKey } from './helpers.js';
@@ -536,6 +536,112 @@ export async function loadSchedules(nurseryKeys, monthLabel) {
   const rows = applicableSchedules(data || [], monthLabel);
   cacheSchedules(monthLabel, rows);
   return rows;
+}
+
+/**
+ * The rows a Field Conductor added to a month the office never planned.
+ *
+ * The office: *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工人
+ * 才开始做就有track record了"*. A plot the office could not name on the 1st
+ * has no row on the 15th, and the worker's list IS the plan — so the TRACK,
+ * which is the whole of the ask, was unreachable for such a job.
+ *
+ * NOT written into nops_maint_state. The office's Work Maintenance page
+ * writes that payload WHOLE on every Save Schedule, so a row a phone put
+ * inside it is one the next office save drops silently, possibly while
+ * somebody is standing in the plot. These live beside the plan
+ * (shared/RUN_ME_fc_adds_a_row_for_the_worker.sql in the office repository)
+ * and are merged on the phone by extraTasks.js, which is the same shape the
+ * replant chips already use.
+ *
+ * A DATABASE THAT HAS NOT RUN THE SQL ANSWERS [], never an error. The board
+ * copes with an empty plan, so it copes with no extra rows, and the whole of
+ * the module behaves exactly as it did before this existed.
+ */
+export async function loadExtraTasks(nurseryKeys, monthLabel) {
+  const keys = (nurseryKeys || []).filter(Boolean);
+  if (!keys.length) return [];
+
+  /* Cached for the same reason the plan is: this IS part of the list of
+     work, and a conductor who added a row yesterday must see it in the plot
+     today whether or not there is a bar of signal. */
+  const fallback = () => (cachedExtraTasks(monthLabel) || { rows: [] }).rows;
+  if (!isOnline()) return fallback();
+
+  const { data, error } = await supabase
+    .from('nops_maint_extra_tasks')
+    .select('id, nursery, month, week_no, work_type, plot_name, chemical, added_by, added_at')
+    .in('nursery', keys)
+    .eq('month', monthLabel || '')
+    .is('removed_at', null);
+  if (error) {
+    if (looksOffline(error)) return fallback();
+    if (isMissingTable(error) || isMissingColumn(error)) return [];
+    throw error;
+  }
+  const rows = data || [];
+  cacheExtraTasks(monthLabel, rows);
+  return rows;
+}
+
+/**
+ * Add one row to a month, for the whole nursery.
+ *
+ * The office answered that half themselves — *"整个 nursery(跟现在一样)"* —
+ * so an added row is exactly the shape every planned row has: a job, a plot
+ * and a week, and whoever is on the sheet that week may tick it. It is NOT
+ * assigned to a person.
+ *
+ * `chemical` is the office's own, taken off the rows they already planned for
+ * that job and week, and never typed: a chemical keyed by hand is a second
+ * spelling of one the office already named, and the two would not pair when
+ * the record reaches the office. Where they planned nothing for the week
+ * there is nothing to take and the row carries none, which is honest and is
+ * what a weeding row has always looked like.
+ *
+ * SETUP_NEEDED rather than a raw PostgREST error, so the screen can name the
+ * file to run. The read above answers [] on the same database — a missing
+ * table must not take the board down, and it must not swallow a press.
+ */
+export async function addExtraTask({ nursery, month, week, workTypeKey, plot, chemical, by }) {
+  const { data, error } = await supabase
+    .from('nops_maint_extra_tasks')
+    .insert({
+      nursery,
+      month,
+      week_no: week,
+      work_type: workTypeKey,
+      plot_name: plot,
+      chemical: chemical || null,
+      added_by: by || null,
+    })
+    .select('id, nursery, month, week_no, work_type, plot_name, chemical, added_by, added_at')
+    .single();
+  if (error) {
+    if (isMissingTable(error) || isMissingColumn(error)) throw new Error(SETUP_NEEDED);
+    throw error;
+  }
+  return data;
+}
+
+/**
+ * Take an added row off again — a RECORD and never a delete.
+ *
+ * Same choice the rejected signup and the admin-closed plot made: a
+ * conductor who added the wrong plot must not need the Supabase dashboard to
+ * put it right, and a row somebody added is a thing somebody did. The unique
+ * index is PARTIAL on removed_at, so the same plot can be added again
+ * afterwards.
+ */
+export async function removeExtraTask(id, by) {
+  const { error } = await supabase
+    .from('nops_maint_extra_tasks')
+    .update({ removed_by: by || null, removed_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) {
+    if (isMissingTable(error) || isMissingColumn(error)) throw new Error(SETUP_NEEDED);
+    throw error;
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { holdScreenAwake } from '../lib/screenWake.js';
+import { keepWatching } from '../lib/keepWatching.js';
 import { START_ACCURACY_M, mayStart } from '../modules/maintenance/track/track.js';
 import * as T from './taskTrack.js';
 
@@ -50,7 +51,8 @@ export function useWorkerTrack(watchIdle = false) {
     const geo = typeof navigator !== 'undefined' && navigator.geolocation;
     if ((!running && !watchIdle) || !geo) return undefined;
 
-    watchRef.current = geo.watchPosition(
+    /* Restarted when it goes quiet with the page on screen (keepWatching). */
+    watchRef.current = keepWatching(geo,
       (pos) => {
         setDenied(false);
         const c = pos && pos.coords;
@@ -73,7 +75,7 @@ export function useWorkerTrack(watchIdle = false) {
     );
 
     return () => {
-      if (watchRef.current != null && geo.clearWatch) geo.clearWatch(watchRef.current);
+      if (watchRef.current) watchRef.current();
       watchRef.current = null;
     };
   }, [running, watchIdle]);

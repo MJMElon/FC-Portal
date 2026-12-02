@@ -43,6 +43,24 @@ export const MIN_STEP_M = 3;
 export const MAX_STEP_M = 120;
 
 /**
+ * ...but 120 m is a JUMP only when it happens FAST. Measured against the last
+ * point KEPT, a flat 120 m locked the line for good: drop a few rough fixes
+ * (under ±60 m is the bar), walk on, and the next good fix is 130 m from the
+ * last kept one -- dropped as a jump. So is every fix after it, because the
+ * last kept point never moves again. That is the 108 m / 3 fixes line drawn
+ * across a plot walked with the screen ON. So the allowance grows with the
+ * time since the last kept point, at a brisk walking pace: a wild fix seconds
+ * after a good one is still thrown out, a walker who kept walking is not.
+ */
+export const MAX_WALK_MPS = 3;
+
+/** How far a step may be after `secs` seconds without a kept point. */
+export function maxStepAfter(secs) {
+  const s = Number(secs);
+  return Math.max(MAX_STEP_M, (Number.isFinite(s) && s > 0 ? s : 0) * MAX_WALK_MPS);
+}
+
+/**
  * And this long without a fix, while recording, is not a quiet stretch — it is
  * a line that has STOPPED GROWING, and the commonest reason is the screen
  * going to sleep. The phone gives a position every second or two in the open;
@@ -108,7 +126,7 @@ export function addFix(state, fix) {
   const last = points[points.length - 1];
   const step = metresBetween(last, p);
   if (step < MIN_STEP_M) return { points, distance, added: false, why: 'still' };
-  if (step > MAX_STEP_M) return { points, distance, added: false, why: 'jump' };
+  if (step > maxStepAfter(p[2] - (last[2] || 0))) return { points, distance, added: false, why: 'jump' };
 
   return { points: [...points, p], distance: distance + step, added: true, why: null };
 }
