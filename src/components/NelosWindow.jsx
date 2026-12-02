@@ -24,7 +24,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { isOverdue, pendingCases } from '../lib/nelos.js';
+import { isOverdue, pendingCases, isPic } from '../lib/nelos.js';
 import { compressImage, dataUrlToBlob } from '../lib/image.js';
 import { useLang } from '../context/LanguageContext.jsx';
 import NelosNewCase from './NelosNewCase.jsx';
@@ -473,7 +473,7 @@ export default function NelosWindow({ onClose, onCount, anchor }) {
   }, [onClose]);
 
   const { rows, uid } = state;
-  const mine = (c) => !!uid && c.assignee_id === uid;
+  const mine = (c) => isPic(c, uid);
   const over = rows.filter(isOverdue);
   const rest = rows.filter((c) => !isOverdue(c));
   const restMine = rest.filter(mine);

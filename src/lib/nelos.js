@@ -190,9 +190,13 @@ const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
    once. So the routed set is tried first and the base set is the fallback. */
 const BASE_COLS =
   'id,case_no,title,category,priority,status,source_module,nursery_name,' +
-  'plot_name,batch_name,assignee_id,assignee_name,due_date,created_at';
+  'plot_name,batch_name,assignee_id,assignee_name,assignee_ids,due_date,created_at';
 const ROUTED_COLS = `${BASE_COLS},assigned_module,assigned_seat_no`;
 
+/* One of up to three PICs (assignee_ids); assignee_id is the first.
+   The office copy is isPic in mjm-ai-system shared/shared_nelos.js. */
+export const isPic = (c, uid) => !!c && !!uid && (String(c.assignee_id || '') === String(uid) ||
+  (Array.isArray(c.assignee_ids) && c.assignee_ids.some((x) => String(x) === String(uid))));
 export const queueOf = (c) => c.assigned_module || c.source_module;
 export const todayISO = () => new Date().toISOString().slice(0, 10);
 export const isOverdue = (c) => !!c.due_date && c.due_date < todayISO();
@@ -225,7 +229,7 @@ async function myScope(uid) {
 function inScope(c, sc) {
   if (!sc || sc.unrestricted) return true;
   // My name on it — mine wherever it sits, and never category-filtered.
-  if (sc.userId && c.assignee_id && c.assignee_id === sc.userId) return true;
+  if (sc.userId && isPic(c, sc.userId)) return true;
   if (queueOf(c) !== sc.home) return false;
   if (c.assigned_seat_no && c.assigned_seat_no !== sc.seatNo) return false;
   if (!sc.cats) return true;
@@ -285,7 +289,7 @@ export async function pendingCases({ module = 'scan' } = {}) {
   const sc = await myScope(uid);
   const seen = sc.unrestricted ? rows : rows.filter((c) => inScope(c, sc));
   return {
-    rows: seen.filter((c) => queueOf(c) === module || c.assignee_id === uid),
+    rows: seen.filter((c) => queueOf(c) === module || isPic(c, uid)),
     uid,
     failed: false,
   };
