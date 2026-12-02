@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import CfSelect from '../../components/CfSelect.jsx';
+import CfMultiSelect from '../../components/CfMultiSelect.jsx';
 import { useLang } from '../../context/LanguageContext.jsx';
 import { WORK_TYPES, workTypeLabel } from './data.js';
 import { monthLabelOf, monthRank } from './schedule.js';
@@ -22,10 +23,10 @@ export default function HistoryDialog({
   loadTrack,
 }) {
   const { t, lang } = useLang();
-  const [month, setMonth] = useState('');       // '' = every month
-  const [work, setWork] = useState('');         // '' = every job
+  const [month, setMonth] = useState([]);       // [] = every month
+  const [work, setWork] = useState([]);         // [] = every job
   const [order, setOrder] = useState('new');    // 'new' = newest date first, 'old' = oldest first
-  const [plot, setPlot] = useState('');         // '' = every plot, else plotKey
+  const [plot, setPlot] = useState([]);         // [] = every plot, else plotKeys
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -59,9 +60,9 @@ export default function HistoryDialog({
 
   const shown = useMemo(
     () => (records || []).filter(
-      (r) => (!month || monthLabelOf(r.work_date) === month)
-          && (!work || r.work_type === work)
-          && (!plot || plotKey(r.plot_name) === plot)
+      (r) => (!month.length || month.includes(monthLabelOf(r.work_date)))
+          && (!work.length || work.includes(r.work_type))
+          && (!plot.length || plot.includes(plotKey(r.plot_name)))
     ).sort((a, b) => {
       const da = String(a.work_date || ''), db = String(b.work_date || '');
       const c = da < db ? -1 : da > db ? 1 : (Number(a.id) || 0) - (Number(b.id) || 0);
@@ -86,24 +87,19 @@ export default function HistoryDialog({
 
           <div className="flex flex-wrap gap-2">
             <div className="w-[150px]">
-              <CfSelect value={month} onChange={(e) => setMonth(e.target.value)}>
-                <option value="">{t('mt.allMonths')}</option>
-                {months.map((m) => <option key={m} value={m}>{m}</option>)}
-              </CfSelect>
+              <CfMultiSelect value={month} onChange={setMonth} allLabel={t('mt.allMonths')}
+                             nLabel={(n) => t('mt.nSelected', { n })}
+                             options={months.map((m) => ({ value: m, label: m }))} />
             </div>
             <div className="w-[170px]">
-              <CfSelect value={work} onChange={(e) => setWork(e.target.value)}>
-                <option value="">{t('mt.allWork')}</option>
-                {WORK_TYPES.map((w) => (
-                  <option key={w.key} value={w.key}>{workTypeLabel(w, lang)}</option>
-                ))}
-              </CfSelect>
+              <CfMultiSelect value={work} onChange={setWork} allLabel={t('mt.allWork')}
+                             nLabel={(n) => t('mt.nSelected', { n })}
+                             options={WORK_TYPES.map((w) => ({ value: w.key, label: workTypeLabel(w, lang) }))} />
             </div>
             <div className="w-[120px]">
-              <CfSelect value={plot} onChange={(e) => setPlot(e.target.value)}>
-                <option value="">{t('mt.allPlots')}</option>
-                {plots.map((p) => <option key={p.k} value={p.k}>{p.label}</option>)}
-              </CfSelect>
+              <CfMultiSelect value={plot} onChange={setPlot} allLabel={t('mt.allPlots')}
+                             nLabel={(n) => t('mt.nSelected', { n })}
+                             options={plots.map((p) => ({ value: p.k, label: p.label }))} />
             </div>
             <div className="w-[150px]">
               <CfSelect value={order} onChange={(e) => setOrder(e.target.value)}>
