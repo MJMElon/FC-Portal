@@ -216,8 +216,34 @@ export async function fetchConsents() {
     .order('created_at', { ascending: false })
     .limit(300);
   if (error) throw error;
-  cacheSet(CONSENTS_CACHE, data || []);
-  return data || [];
+  const rows = await withoutCancelledALs(data || []);
+  cacheSet(CONSENTS_CACHE, rows);
+  return rows;
+}
+
+/* A CANCELLED ORDER IS NOT SCANNED. The consent row carries no status of
+   its own -- the AL does (shared_al_orders.status), so its consents are
+   taken off the list once the office cancels the order. A read of the ALs
+   that fails changes nothing: the list stays as it was rather than empty. */
+export function isCancelledAL(status) {
+  return /^cancel/i.test(String(status || '').trim());
+}
+
+export async function withoutCancelledALs(rows) {
+  const als = [...new Set((rows || []).map((r) => r && r.al_number).filter(Boolean))];
+  if (!als.length) return rows || [];
+  try {
+    const gone = new Set();
+    for (let i = 0; i < als.length; i += 200) {
+      const { data, error } = await supabase
+        .from('shared_al_orders')
+        .select('al_number, status')
+        .in('al_number', als.slice(i, i + 200));
+      if (error) return rows;
+      (data || []).forEach((a) => { if (isCancelledAL(a.status)) gone.add(a.al_number); });
+    }
+    return gone.size ? rows.filter((r) => !gone.has(r && r.al_number)) : rows;
+  } catch (_) { return rows; }
 }
 
 // AL numbers that have a collection booking for TODAY → { al_number: 'HH:MM' }
