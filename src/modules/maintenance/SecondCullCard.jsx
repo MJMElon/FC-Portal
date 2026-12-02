@@ -7,6 +7,7 @@ import {
   nurseryCaseText,
   transplantMonthOf,
   secondCullShownOn,
+  readSecondCullDay,
 } from './secondCull.js';
 
 /**
@@ -79,10 +80,11 @@ async function readTransplants(dueYm) {
    Closed the database opens the drone case. */
 export default function SecondCullCard({ online }) {
   useEffect(() => {
-    if (!secondCullShownOn() || online === false) return;
+    if (online === false) return;
     let gone = false;
     (async () => {
       try {
+        if (!secondCullShownOn(new Date(), await readSecondCullDay(supabase)) || gone) return;
         const month = monthKeyOf();
         const { data: st, error } = await supabase.rpc('nops_2nd_cull_status', { p_month: month });
         if (error) throw error;
