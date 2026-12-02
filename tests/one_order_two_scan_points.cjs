@@ -187,7 +187,7 @@ if (A && B) {
   yes(!/data-reset-earlier/.test(SRC), 'Reset offers no button for the earlier scans');
 }
 
-console.log('\n5. Reset clears only scans with no DO yet, and asks nothing of the server');
+console.log('\n5. Reset takes this order\'s queued scans with no DO out of the outbox');
 (async () => {
   if (!HAS_POINTS) { fail('no scan points: nothing to reset by'); return finish(); }
   const calls = [];
@@ -205,12 +205,16 @@ console.log('\n5. Reset clears only scans with no DO yet, and asks nothing of th
     removeJob: async (uid) => { removed.push(uid); },
   });
   const codes = await L.resetUnsynced(['c1'], new L.Set(['035101']));
-  is(codes, ['035104'], 'it hands back the scans of this order that have no DO yet');
-  is(removed, ['j1'], 'and only those leave the outbox -- not a seal on a DO, not a scan whose DO is issued (even unsent), not another order');
-  is(calls.length, 0, 'nothing is asked of the server');
-  is(await L.scanQueueCounts(['c1']), { open: 2, sending: 2 }, 'the order counts 2 still resettable and 2 issued and waiting for a line');
+  is(codes, ['035104', '035107'], 'it hands back the queued scans of this order that have no DO yet');
+  is(removed, ['j1', 'j6'], 'and only those leave the outbox -- not a seal on a DO, not one Issue DO committed, not another order');
+  is(calls.length, 0, 'the outbox half asks nothing of the server');
+  is(await L.scanQueueCounts(['c1']), { open: 0, sending: 4 }, 'the order counts 4 waiting for a line to upload');
+  const n = await L.resetScansOnServer(['c1'], 'sp-me');
+  is(n, 7, 'the server half answers the rows it took off');
+  is(calls[0] && calls[0].fn, 'fcportal_reset_scans', 'through the one function that deletes a scan row');
+  is(calls[0] && calls[0].args, { p_consent_ids: ['c1'], p_scan_point: 'sp-me', p_unassigned: false }, 'this phone only, never the earlier rows');
 
-  console.log('\n5b. Issue DO is the sync');
+  console.log('\n5b. A scan goes up at once');
   {
     const jobs = [];
     const sent = [];
@@ -230,15 +234,13 @@ console.log('\n5. Reset clears only scans with no DO yet, and asks nothing of th
       .replace(/async function noteFailure[\s\S]*?\n}\n/, 'async function noteFailure(){}\n'), S);
     await S.saveScanRecord('c1', 'AL-1', '035190', false, { id: 'sp', name: 'X' });
     await S.saveScanRecord('c1', 'AL-1', '035191', false, { id: 'sp', name: 'X' });
-    is(jobs.map((j) => j.payload.committed), [false, false], 'a scan goes into the outbox, not yet committed');
+    is(jobs.map((j) => j.payload.committed), [undefined, undefined], 'a scan goes into the outbox carrying no hold');
+    jobs.push({ uid: 'old', kind: 'scan_record', payload: { consentId: 'c1', barcode: '035192', committed: false }, createdAt: 9 });
     await S.flushScanRecords();
-    is(sent, [], 'a flush sends nothing while the DO is not issued');
-    is(jobs.length, 2, 'and both stay on the phone');
-    await S.commitScans(['c1'], ['035190']);
-    await S.flushScanRecords();
-    is(sent, ['035190'], 'once its DO is issued the seal is sent');
-    is(jobs.map((j) => j.payload.barcode), ['035191'], 'and only a sent record leaves the phone');
-    yes(/commitScans\(memberIds, sealsOut\)/.test(SRC), 'the DO being saved commits its seals and flushes');
+    is(sent, ['035190', '035191', '035192'], 'a flush sends every queued scan, one an older build held included');
+    is(jobs.length, 0, 'and a sent record leaves the phone');
+    yes(/navigator\.onLine \? flushScanRecords\(\) : null/.test(SRC), 'the scan screen flushes straight after a scan when there is a line');
+    yes(/commitScans\(memberIds, sealsOut\)/.test(SRC), 'the DO being saved still marks its seals and flushes');
     const sa = R('src/lib/syncAll.js');
     const tick = sa.slice(sa.indexOf('export function startAutoSync')).replace(/\/\*[\s\S]*?\*\//g, '');
     yes(/flushScanRecords/.test(tick), 'the line returning sends the committed scans by itself');
@@ -247,7 +249,8 @@ console.log('\n5. Reset clears only scans with no DO yet, and asks nothing of th
   console.log('\n6. The scan screen offers it');
   yes(/data-scan-points/.test(SRC), 'the scanner draws a count per scan point');
   yes(/data-reset-mine/.test(SRC) && /resetMyScans/.test(SRC), 'and a Reset that clears this phone\'s scans');
-  yes(!/resetScans\(/.test(SRC), 'and it no longer deletes anything on the server');
+  yes(/resetScansOnServer\(ids, me\.id\)/.test(SRC), 'and Reset deletes this phone\'s rows with no DO on the server too');
+  yes(/queuedDOALs\(\)\.has\(a\.al_number\)/.test(SRC.slice(SRC.indexOf('async function resetMyScans'))), 'but not while a DO of this order is still waiting to send');
   const i18n = R('src/i18n.js');
   ['scan.resetMine', 'scan.pointsTitle', 'scan.duplicateAt', 'do.queueWaiting'].forEach((k) =>
     yes((i18n.match(new RegExp("'" + k.replace('.', '\\.') + "'", 'g')) || []).length === 2, k + ' is in both languages'));

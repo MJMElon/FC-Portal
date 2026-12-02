@@ -633,20 +633,19 @@ export async function insertScanRecord(consentId, alNumber, barcode, typed, poin
   if (error && error.code !== '23505') throw error; // 23505 = unique_violation (safe to ignore)
 }
 
-/* A SCAN STAYS ON THE PHONE UNTIL ITS DO IS ISSUED.
+/* A SCAN GOES UP THE MOMENT IT IS TAKEN, WHEN THERE IS A LINE.
 
-   The office: a scan is kept on the phone, and pressing Issue DO is the
-   sync -- it sends that DO's seals up, and from then on they cannot be
-   reset. With no line they stay on the phone, still unresettable, and go up
-   by themselves the moment there is a line. A record leaves the phone only
-   once the server has taken it.
+   The office, twice. First: a scan stays on the phone until Issue DO. Then,
+   because the seal log in the office could only go green once a DO
+   existed: "if there is a line, send it straight away; with none, wait and
+   sync when there is". So every scan goes into the outbox (the one path,
+   line or no line) and the caller flushes at once; with no line it waits
+   for the app-wide tick or the line returning.
 
-   So every scan goes into the outbox marked `committed: false`, and the
-   outbox never sends one in that state (flushScanRecords answers SKIP).
-   Issue DO marks the DO's seals committed (`commitScans`) and flushes; the
-   app-wide tick and the line returning flush them too. Reset may clear only
-   what is NOT committed (`resetUnsynced`). A job with no `committed` field
-   was queued by an older build, which meant to send it, so it is sent.
+   Reset now clears this phone's scans with no DO yet on BOTH sides: what is
+   still queued leaves the outbox (`resetUnsynced`), and what has already
+   gone up is deleted by `resetScansOnServer` -- the ONE database function
+   that deletes a scan row, which never touches a row on a DO.
 
    `_queuing` covers the moment between the scan and the outbox write, so a
    read of the order in that gap cannot take the seal for one the server
@@ -658,22 +657,21 @@ export async function saveScanRecord(consentId, alNumber, barcode, typed, point)
   const key = String(consentId) + '|' + barcodeKey(barcode);
   _queuing.add(key);
   try {
-    await queueJob(SCAN_JOB, { consentId, alNumber, barcode, typed: !!typed, point: point || null, committed: false });
+    await queueJob(SCAN_JOB, { consentId, alNumber, barcode, typed: !!typed, point: point || null });
   } finally {
     _queuing.delete(key);
   }
 }
 
 
-/* SENDS THE COMMITTED SCANS -- the ones a DO has been issued for -- and
-   leaves the rest queued. A seal the server refuses for good (the order
+/* SENDS EVERY QUEUED SCAN, a job queued by the build that held scans until
+   Issue DO (`committed: false`) included. A seal the server refuses for good (the order
    already full across every scan point, a policy) leaves the queue, since
    keeping it would block everything behind it, and the next read of the
    order takes it off the phone. */
 export function flushScanRecords() {
   return flushOutbox({
     [SCAN_JOB]: async (p) => {
-      if (p && p.committed === false) return SKIP;   // its DO is not issued yet
       try {
         await insertScanRecord(p.consentId, p.alNumber, p.barcode, p.typed, p.point);
       } catch (e) {
@@ -736,8 +734,8 @@ export async function waitingScanCodes(consentIds) {
   } catch (_) { return null; }
 }
 
-/* ISSUE DO IS THE SYNC: these seals of these consents are committed --
-   they go up with the next flush and can no longer be reset. */
+/* Left from the build that held scans until Issue DO: marks an old queued
+   job committed. Harmless now -- every queued scan is sent. */
 export async function commitScans(consentIds, codes) {
   const ids = (Array.isArray(consentIds) ? consentIds : [consentIds]).map(String);
   const want = new Set((codes || []).map(barcodeKey));
@@ -749,9 +747,9 @@ export async function commitScans(consentIds, codes) {
   }
 }
 
-/* What this order still has on the phone: `open` can still be reset (no DO
-   issued), `sending` is committed and waiting for a line. null when the
-   outbox could not be read. */
+/* What this order still has on the phone, waiting for a line to upload
+   (`sending`). `open` is kept at nought for the screen that reads it. null
+   when the outbox could not be read. */
 export async function scanQueueCounts(consentIds) {
   const ids = (Array.isArray(consentIds) ? consentIds : [consentIds]).map(String);
   try {
@@ -760,18 +758,16 @@ export async function scanQueueCounts(consentIds) {
     for (const j of jobs) {
       if (j.kind !== SCAN_JOB || !j.payload) continue;
       if (!ids.includes(String(j.payload.consentId))) continue;
-      if (j.payload.committed === false) open++; else sending++;
+      sending++;
     }
     return { open, sending };
   } catch (_) { return null; }
 }
 
-/* RESET: TAKE BACK WHAT HAS NO DO YET, and nothing else. Every scan of
-   these consents still queued and not committed leaves the outbox, and the
-   caller drops the same seals off the phone. A committed scan (its DO is
-   issued) stays queued until it is sent, and a seal already on a DO
-   (`keep`) is a real collection. Needs no line -- nothing on the server
-   changes. Answers the barcodes it took out of the queue. */
+/* RESET, THE PHONE HALF: every scan of these consents still in the outbox
+   leaves it, except a seal already on a DO (`keep`), which is a real
+   collection, and a job Issue DO marked committed. Needs no line. Answers the barcodes it took out of the queue.
+   The server half is resetScansOnServer. */
 export async function resetUnsynced(consentIds, keep) {
   const ids = (Array.isArray(consentIds) ? consentIds : [consentIds]).map(String);
   const hold = keep || new Set();
@@ -780,13 +776,37 @@ export async function resetUnsynced(consentIds, keep) {
   for (const j of jobs) {
     if (j.kind !== SCAN_JOB || !j.payload) continue;
     if (!ids.includes(String(j.payload.consentId))) continue;
-    if (j.payload.committed !== false) continue;   // its DO is issued: not the phone's to take back
+    if (j.payload.committed === true) continue;   // Issue DO marked it: it is on a DO
     const code = barcodeKey(j.payload.barcode);
     if (hold.has(code)) continue;
     await removeJob(j.uid);
     out.push(code);
   }
   return out;
+}
+
+/* RESET, THE SERVER HALF: this phone's rows on these consents that are on no
+   DO are deleted by fcportal_reset_scans (shared/RUN_ME_scan_points.sql in
+   the office repository), the one function that deletes a scan row. It
+   never deletes a row with a do_number. Needs a line. Answers the number of
+   rows it took off. */
+export async function resetScansOnServer(consentIds, pointId) {
+  const ids = (Array.isArray(consentIds) ? consentIds : [consentIds]).map(String);
+  const { data, error } = await supabase.rpc('fcportal_reset_scans', {
+    p_consent_ids: ids,
+    p_scan_point: pointId || '',
+    p_unassigned: false,
+  });
+  if (error) throw error;
+  return Number(data) || 0;
+}
+
+/** Tell the other phones on this order that a point was reset. Best effort:
+    a phone that misses it reconciles on its next read anyway. */
+export function broadcastReset(channel, payload) {
+  try {
+    if (channel) channel.send({ type: 'broadcast', event: 'reset', payload: payload || {} });
+  } catch (_) { /* ignore */ }
 }
 
 // Barcodes on these consents that a DO has already carried, on any device
