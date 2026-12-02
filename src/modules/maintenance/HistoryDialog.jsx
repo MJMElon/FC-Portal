@@ -5,6 +5,7 @@ import { WORK_TYPES, workTypeLabel } from './data.js';
 import { monthLabelOf, monthRank } from './schedule.js';
 import RecordCard from './RecordCard.jsx';
 import Icon from '../../components/Icon.jsx';
+import { plotKey } from './plotBatches.js';
 
 /**
  * Everything that has been recorded, with the two questions actually asked of
@@ -23,6 +24,8 @@ export default function HistoryDialog({
   const { t, lang } = useLang();
   const [month, setMonth] = useState('');       // '' = every month
   const [work, setWork] = useState('');         // '' = every job
+  const [day, setDay] = useState('');           // '' = every day, else YYYY-MM-DD
+  const [plot, setPlot] = useState('');         // '' = every plot, else plotKey
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -41,11 +44,27 @@ export default function HistoryDialog({
     return [...seen].sort((a, b) => monthRank(b) - monthRank(a));
   }, [records]);
 
+  // The plots that actually have records, in plot order (B2 before B10).
+  // Matched on plotKey, so "B 9" and "B9" are one plot.
+  const plots = useMemo(() => {
+    const seen = new Map();
+    (records || []).forEach((r) => {
+      const k = plotKey(r.plot_name);
+      if (k && !seen.has(k)) seen.set(k, String(r.plot_name).trim());
+    });
+    return [...seen.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))
+      .map(([k, label]) => ({ k, label }));
+  }, [records]);
+
   const shown = useMemo(
     () => (records || []).filter(
-      (r) => (!month || monthLabelOf(r.work_date) === month) && (!work || r.work_type === work)
+      (r) => (!month || monthLabelOf(r.work_date) === month)
+          && (!work || r.work_type === work)
+          && (!day || String(r.work_date || '').slice(0, 10) === day)
+          && (!plot || plotKey(r.plot_name) === plot)
     ),
-    [records, month, work]
+    [records, month, work, day, plot]
   );
 
   return (
@@ -76,6 +95,23 @@ export default function HistoryDialog({
                   <option key={w.key} value={w.key}>{workTypeLabel(w, lang)}</option>
                 ))}
               </CfSelect>
+            </div>
+            <div className="w-[120px]">
+              <CfSelect value={plot} onChange={(e) => setPlot(e.target.value)}>
+                <option value="">{t('mt.allPlots')}</option>
+                {plots.map((p) => <option key={p.k} value={p.k}>{p.label}</option>)}
+              </CfSelect>
+            </div>
+            <div className="flex items-center gap-1">
+              <input type="date" value={day} onChange={(e) => setDay(e.target.value)}
+                     aria-label={t('mt.anyDate')} title={t('mt.anyDate')}
+                     className="h-[44px] rounded-xl border border-slate-200 bg-white px-3 text-[14px] font-bold text-slate-700" />
+              {day && (
+                <button type="button" onClick={() => setDay('')} aria-label={t('mt.anyDate')}
+                        className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center">
+                  <Icon name="close" className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <span className="ml-auto self-center text-[11px] font-black text-slate-400 uppercase tracking-widest">
               {t('mt.nRecords', { n: shown.length })}
