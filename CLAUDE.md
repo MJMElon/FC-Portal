@@ -908,17 +908,17 @@ reaches the office. Change one, change the other; the test drives both over
 one payload rather than restating either.
 
 **`chemicalsForAdd` in `extraTasks.js` is the walk** — this round, then the
-rounds AFTER it, then the rounds BEFORE it nearest-first — and at each one
+rounds AFTER it, and never a round before it — and at each one
 the office's own ticked ROWS first (a conductor adding a thirteenth plot to a
 round of twelve is adding it to THAT round, combinations included), then the
 round's configured names.
 
 Five things in it, and three are rules this file already has:
 
-- **THE EARLIER ROUNDS ARE OFFERED LAST AND ARE NOT LEFT OUT.** The office
-  said *接下来*, so upcoming leads — but a month whose rounds were all keyed
-  early would then offer nothing while the office has named the spray
-  perfectly well, and an empty dropdown is the fault this is for.
+- **AN EARLIER ROUND IS NEVER OFFERED.** It was offered last for a day and
+  the office took it off: *"我现在加的是第二个星期的 不应该出现cyper"*. A
+  round that has gone by is not this week's spray; with nothing in this
+  round or after it, the dropdown offers no chemical.
 - **THE ROUND RIDES ON THE OPTION, NEVER IN THE STRING.** The stored chemical
   is the office's own spelling and nothing else; `week` sits beside it so the
   panel can SAY which round an option came from, which it has to the moment
