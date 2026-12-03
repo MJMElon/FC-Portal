@@ -3,7 +3,7 @@ import { useLang } from '../../context/LanguageContext.jsx';
 import { localeOf, shortDate } from '../../lib/day.js';
 import { didTheWork } from './helpers.js';
 import { workTypeByKey, workTypeLabel } from './data.js';
-import { formatDistance, mapsUrl } from './track/track.js';
+import { formatDistance, formatDuration, mapsUrl } from './track/track.js';
 import { tintOf } from './tints.js';
 import WorkIcon from './WorkIcons.jsx';
 import Icon from '../../components/Icon.jsx';
@@ -207,6 +207,9 @@ export default function RecordCard({
             >
               <span aria-hidden="true"><Icon name="map" className="w-3.5 h-3.5 inline-block" /></span>
               {r.gps_distance_m != null && formatDistance(r.gps_distance_m)}
+              {r.gps_active_s != null && (
+                <span className="text-slate-400">· {formatDuration(r.gps_active_s)}</span>
+              )}
               {r.gps_points != null && (
                 <span className="text-slate-400">· {t('mt.trkPointsN', { n: numText(Number(r.gps_points)) })}</span>
               )}
@@ -352,7 +355,8 @@ export default function RecordCard({
               <TrackMap
                 viewOnly
                 initial={{ track: own || track, distance_m: r.gps_distance_m,
-                           started_at: r.gps_started_at, ended_at: r.gps_ended_at }}
+                           started_at: r.gps_started_at, ended_at: r.gps_ended_at,
+                           active_s: r.gps_active_s }}
                 onClose={() => setMapOpen(false)}
                 onDone={() => setMapOpen(false)}
               />
