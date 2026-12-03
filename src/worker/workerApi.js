@@ -113,6 +113,12 @@ export async function submitMaintenance(token, payload) {
   return unwrap(await supabase.rpc('worker_submit_maint', { p_token: token, p_payload: payload }));
 }
 
+/** The seconds walked on a track this worker just saved. See RUN_ME_gps_active_time.sql. */
+export async function setTrackActive(token, id, seconds) {
+  return unwrap(await supabase.rpc('worker_set_track_active',
+    { p_token: token, p_id: id, p_seconds: seconds }));
+}
+
 /**
  * A ticket to upload photos with.
  *

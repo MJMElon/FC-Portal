@@ -176,6 +176,10 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
   const stopHeadingRef = useRef(null);
   const lastFixAtRef = useRef(null);
   const startedAtMsRef = useRef(null);
+  /* Time the walk was NOT being recorded: the stretches the page was away and
+     the walk came back parked. Taken off the clock and off the time walked, so
+     a walk resumed after the phone was locked reads as the time it was walked. */
+  const pausedMsRef = useRef(0);
   const recordingRef = useRef(false);
   recordingRef.current = recording;
 
@@ -280,7 +284,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
   useEffect(() => {
     if (!recording) return undefined;
     const id = setInterval(
-      () => setElapsed((Date.now() - (startedAtMsRef.current || Date.now())) / 1000), 1000);
+      () => setElapsed((Date.now() - (startedAtMsRef.current || Date.now()) - pausedMsRef.current) / 1000), 1000);
     return () => clearInterval(id);
   }, [recording]);
 
@@ -313,6 +317,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     park(MAP_TRACK_KEY, {
       points: state.points, distance: state.distance,
       startedAt: state.startedAt, parkedAt: new Date().toISOString(),
+      pausedMs: pausedMsRef.current,
     });
   }, [viewOnly, state]);
 
@@ -321,6 +326,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     if (viewOnly || initial) return;
     const back = unpark(MAP_TRACK_KEY, cameBackUsable);
     if (!back) { clearParked(MAP_TRACK_KEY); return; }   // stale or unreadable: gone for good
+    pausedMsRef.current = Number(back.pausedMs) || 0;
     setRestored(back.parkedAt || null);
     flash(t('mt.trkCameBack', { n: back.points.length }));
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -485,6 +491,9 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
      claim a time it was not recorded at. */
   function resumeRecording() {
     if (!mayStart(fix) || !state.points.length) return;
+    /* The minutes between the walk being parked and Resume were not walked, so
+       they come off the clock. A walk that was never parked adds nothing. */
+    if (restored) pausedMsRef.current += Math.max(0, Date.now() - Date.parse(restored));
     startedAtMsRef.current = Date.parse(state.startedAt) || Date.now();
     lastFixAtRef.current = Date.now();
     setStalled(0);
@@ -495,7 +504,12 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
 
   function stopRecording() {
     setRecording(false);
-    const payload = trackPayload({ ...state, startedAt: state.startedAt });
+    const now = Date.now();
+    const payload = trackPayload({
+      ...state, startedAt: state.startedAt,
+      endedAt: new Date(now).toISOString(),
+      active_s: Math.max(0, Math.round((now - (Date.parse(state.startedAt) || now) - pausedMsRef.current) / 1000)),
+    });
     if (!payload) { flash(t('mt.trkNothingWalked')); return; }
     /* Handed to the record, so there is nothing left to survive. A parked
        walk left behind here would come back on the NEXT job and read as that
@@ -620,7 +634,9 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
           </div>
           <div className="text-right">
             <div className="text-[15px] font-black tabular-nums leading-none">
-              {formatDuration(recording ? elapsed : (state.points.length ? state.points[state.points.length - 1][2] : 0))}
+              {formatDuration(recording ? elapsed
+                : (initial && initial.active_s != null ? initial.active_s
+                   : (state.points.length ? state.points[state.points.length - 1][2] : 0)))}
             </div>
             <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-1">
               {t('mt.trkPointsN', { n: state.points.length })}

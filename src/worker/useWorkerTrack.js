@@ -103,12 +103,12 @@ export function useWorkerTrack(watchIdle = false) {
      the SAME object React is given. Saving one built from a `session` the
      callback closed over is how a track comes back off a locked phone a point
      short of where it was. */
-  const pause  = useCallback(() => setSession((s) => { const n = T.pause(s);  T.save(n); return n; }), []);
-  const resume = useCallback(() => setSession((s) => { const n = T.resume(s); T.save(n); return n; }), []);
+  const pause  = useCallback(() => setSession((s) => { const n = T.pause(s, new Date());  T.save(n); return n; }), []);
+  const resume = useCallback(() => setSession((s) => { const n = T.resume(s, new Date()); T.save(n); return n; }), []);
 
   /** Stop, and hand back what should be saved with the record. */
   const stop = useCallback(() => {
-    const payload = T.payload(session);
+    const payload = T.payload(session, new Date());
     put(null);
     setDenied(false);
     return payload;

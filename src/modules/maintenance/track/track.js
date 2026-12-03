@@ -149,7 +149,15 @@ export function trackPayload(state) {
     points: points.length,
     distance_m: Math.round(state.distance || 0),
     started_at: startedAt,
-    ended_at: startedAt ? new Date(Date.parse(startedAt) + seconds * 1000).toISOString() : null,
+    // When Stop was pressed, when the walk is known to have been stopped. The
+    // last fix is only the last place the phone could see, which can be
+    // minutes earlier. Falls back to it for a caller that never passed one.
+    ended_at: state.endedAt
+      || (startedAt ? new Date(Date.parse(startedAt) + seconds * 1000).toISOString() : null),
+    // The time actually walked: Start to Stop with every paused minute taken
+    // off. Null where the caller did not measure it, and the screens then fall
+    // back to ended minus started, which is what they always showed.
+    active_s: state.active_s == null ? null : state.active_s,
     // The first fix, kept in its own columns: "where was this job" is a
     // question the office asks of five hundred rows at once, and it should not
     // cost a JSON array each to answer.
@@ -162,4 +170,21 @@ export function trackPayload(state) {
 /** Opens a spot in whatever map the phone uses. */
 export function mapsUrl(lat, lng) {
   return `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}`;
+}
+
+/**
+ * Seconds of walking: from Start to Stop, with every paused minute taken off.
+ *
+ * `pausedMs` is the total of the paused stretches already finished, and
+ * `pausedAt` is set while the walk is paused right now. A walk paused and then
+ * stopped counts up to the moment it was PAUSED, not to the moment it was
+ * stopped: the minutes after the pause were not walked, however long they sat
+ * there before Stop was pressed.
+ */
+export function activeSecondsOf(state, nowMs) {
+  if (!state || !state.startedAt) return 0;
+  const start = Date.parse(state.startedAt);
+  const end = state.pausedAt ? Date.parse(state.pausedAt) : nowMs;
+  const paused = Number(state.pausedMs) || 0;
+  return Math.max(0, Math.round((end - start - paused) / 1000));
 }

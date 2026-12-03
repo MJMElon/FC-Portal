@@ -95,6 +95,9 @@ function payloadOf(args) {
     gps_distance_m: (gps && gps.distance_m) ?? null,
     gps_started_at: (gps && gps.started_at) || null,
     gps_ended_at:   (gps && gps.ended_at) || null,
+    // Written by set_track_active after the row exists: the submit function
+    // does not take it, so it is sent on its own (see send below).
+    gps_active_s:   (gps && gps.active_s != null) ? gps.active_s : null,
   };
 }
 
@@ -184,10 +187,17 @@ export function makeWorkerMaintSource(token, workerId = null) {
         }
       }
     }
-    await api.submitMaintenance(token, {
+    const id = await api.submitMaintenance(token, {
       ...row,
       photo_urls: urls.length ? urls.join(',') : null,
     });
+    // The time walked, with paused minutes left out. Its own call, after the
+    // row exists, because the submit function predates the column. A failure
+    // here costs the duration only — the job and the track are already saved.
+    if (row.gps_active_s != null && id) {
+      try { await api.setTrackActive(token, id, row.gps_active_s); }
+      catch (e) { console.warn('[worker-maint] time walked could not be saved', e); }
+    }
     return { dropped };
   }
 

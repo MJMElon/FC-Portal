@@ -99,7 +99,7 @@ const REC_COLS = REC_CORE
                + ', worked_by, verified_by, verified_at'
                + ', rejected_at, rejected_by, reject_reason'
                + ', gps_lat, gps_lng, gps_accuracy, gps_points, gps_distance_m'
-               + ', gps_started_at, gps_ended_at';
+               + ', gps_started_at, gps_ended_at, gps_active_s';
 
 /* How far back the phone carries. A COUNT of rows is the wrong unit: it is
    five days in a busy month and two months in a quiet one, and nobody can
@@ -186,7 +186,7 @@ export async function loadTrack(id) {
     const { data, error } = await supabase
       .from('nops_maint_field_records')
       .select('gps_track, gps_points, gps_distance_m, gps_lat, gps_lng, '
-            + 'gps_started_at, gps_ended_at')
+            + 'gps_started_at, gps_ended_at, gps_active_s')
       .eq('id', id)
       .maybeSingle();
     if (error || !data || !data.gps_track) return null;
@@ -198,6 +198,7 @@ export async function loadTrack(id) {
       lng:        data.gps_lng,
       started_at: data.gps_started_at,
       ended_at:   data.gps_ended_at,
+      active_s:   data.gps_active_s,
     };
   } catch (e) {
     return null;
@@ -417,6 +418,7 @@ export async function saveRecord({ id, plot, workTypeKey, date, qty, chemical, r
     if (gps.distance_m != null) extra.gps_distance_m = gps.distance_m;
     if (gps.started_at)         extra.gps_started_at = gps.started_at;
     if (gps.ended_at)           extra.gps_ended_at   = gps.ended_at;
+    if (gps.active_s != null)   extra.gps_active_s   = gps.active_s;
   }
 
   const run = (payload) => (id
