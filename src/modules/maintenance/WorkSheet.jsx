@@ -2,16 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLang } from '../../context/LanguageContext.jsx';
 import GpsTrack from './GpsTrack.jsx';
 import { workTypeLabel } from './helpers.js';
-import PhotoSlots from './PhotoSlots.jsx';
+import PhotoSlots, { MAX_PHOTOS, MIN_PHOTOS, needsPhotos } from './PhotoSlots.jsx';
 import WhoDidIt, { needsWhoDidIt } from './WhoDidIt.jsx';
 import { batchesIn } from './plotBatches.js';
 import WorkIcon from './WorkIcons.jsx';
 import Icon from '../../components/Icon.jsx';
 import { numText } from '../../lib/numberText.js';
-
-/** Enough to show the work from more than one angle, few enough that a
-    morning in the field does not turn into a bill for storage. */
-const MAX_PHOTOS = 3;
 
 /* A job is a plot AND what is being put on it: P & D is two sprays on the
    same plot on the same day, and each is recorded on its own. */
@@ -126,6 +122,13 @@ export default function WorkSheet({
   }, [tasks]);
 
   const taken = photos.filter(Boolean);
+
+  /* ONE number for the floor, handed to the control AND to the gate, so the
+     screen and the button cannot disagree. Nought wherever photos are not
+     being asked for: a conductor with the switch off has no slots, and a
+     task already done opens with empty slots over a record that already
+     carries its three, where a save APPENDS rather than replacing. */
+  const photoMin = allowPhotos && plot && !isDone(plot) ? MIN_PHOTOS : 0;
 
   const plotBatches = useMemo(
     () => (plot ? batchesIn(batchMap, plot.plot) : []),
@@ -407,7 +410,8 @@ export default function WorkSheet({
 
               {allowPhotos && <>
                 <span className={label}>{t('mt.photos', { n: MAX_PHOTOS })}</span>
-                <PhotoSlots value={photos} onChange={setPhotos} max={MAX_PHOTOS} />
+                <PhotoSlots value={photos} onChange={setPhotos}
+                            max={MAX_PHOTOS} min={photoMin} />
               </>}
             </div>
 
@@ -421,8 +425,10 @@ export default function WorkSheet({
             )}
 
             <button
-              disabled={saving || needsWhoDidIt(workers, workedBy)}
+              disabled={saving || needsWhoDidIt(workers, workedBy)
+                        || needsPhotos(photoMin, photos)}
               onClick={() => { if (needsWhoDidIt(workers, workedBy)) return;
+                if (needsPhotos(photoMin, photos)) return;
                 onSave({ task: plot, batches, remark, photos: taken, qty, workedBy, gps }); }}
               className="w-full rounded-2xl bg-emerald-600 disabled:bg-slate-300 text-white font-black uppercase tracking-widest text-[13px] py-3.5">
               {saving ? t('common.saving') : isDone(plot) ? t('mt.saveCorrection') : t('mt.save')}

@@ -46,7 +46,7 @@ import { generalWorkers } from './helpers.js';
 import { formatDistance, mapsUrl } from './track/track.js';
 import GpsTrack from './GpsTrack.jsx';
 import HistoryDialog from './HistoryDialog.jsx';
-import PhotoSlots from './PhotoSlots.jsx';
+import PhotoSlots, { MAX_PHOTOS, MIN_PHOTOS, needsPhotos } from './PhotoSlots.jsx';
 import VerifyHub from './VerifyHub.jsx';
 import WeekBoard from './WeekBoard.jsx';
 import SecondCullCard from './SecondCullCard.jsx';
@@ -69,9 +69,6 @@ import {
 } from './schedule.js';
 import { withExtraByJob, chemicalsForAdd } from './extraTasks.js';
 import { numText } from '../../lib/numberText.js';
-
-/** Matches the work sheet: three photos is enough to show a job was done. */
-const MAX_PHOTOS = 3;
 
 /* Where the module gets its data and who it thinks is asking.
  *
@@ -1151,6 +1148,12 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
     return a;
   });
 
+  /* ONE number for the floor, handed to the control AND to the gate. A NEW
+     record owes three photos; an EXISTING one being corrected owes none,
+     because its pictures either exist already or do not exist anywhere, and
+     a crew name that cannot be put right is a lock protecting a mistake. */
+  const photoMin = allowPhotos && !record ? MIN_PHOTOS : 0;
+
   // Spraying and manuring use a product; weeding by hand does not.
   const showChemical = workTypeKey === 'pd' || workTypeKey === 'manuring' || workTypeKey === 'interrow';
 
@@ -1312,7 +1315,8 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
           {t('mt.photos', { n: MAX_PHOTOS })}
         </label>
         <div className="mb-3">
-          <PhotoSlots value={photos} onChange={setPhotos} max={MAX_PHOTOS} />
+          <PhotoSlots value={photos} onChange={setPhotos}
+                      max={MAX_PHOTOS} min={photoMin} />
         </div>
         </>}
 
@@ -1331,13 +1335,16 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
         <button
           onClick={async () => {
             if (needsWhoDidIt(workers, workedBy)) return;
+            if (needsPhotos(photoMin, photos)) return;
             setSaving(true);
             await onSave({ workTypeKey, plotName, date, qty, chemical: chemical.trim(),
                            remark: remark.trim(), batches, workedBy, gps,
                            photos: photos.filter(Boolean) });
             setSaving(false);
           }}
-          disabled={saving || !plotName || !date || !workTypeKey || needsWhoDidIt(workers, workedBy)}
+          disabled={saving || !plotName || !date || !workTypeKey
+                    || needsWhoDidIt(workers, workedBy)
+                    || needsPhotos(photoMin, photos)}
           className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-[12px] uppercase tracking-widest rounded-xl py-3.5 transition-colors"
         >
           {saving ? t('auth.processing') : t('mt.save')}

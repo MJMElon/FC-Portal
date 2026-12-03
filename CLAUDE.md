@@ -1011,6 +1011,74 @@ Vite — and reads every answer through `URLS`/`REF`/`PREF`, because the
 previous code hands back a bare ARRAY and `r.urls.length` **took the harness
 down** on it with every check underneath unasked. Same trap, again.
 
+### AND NOTHING HAD EVER ASKED FOR A PHOTO: 至少三张
+
+The office ran the office-side checks on the real data and the answer was
+not the one anybody expected. **The bucket holds 3,628 photos and not one
+of them came from a worker phone**, because the company photos switch is
+stored `false` — so 0 of 63 workers may upload, and the wall of *No photo*
+the office was reading was the records a WORKER PHONE keyed. They settled
+that half in one line: *工人本来就不需要拍照*.
+
+**WHAT WAS LEFT IS THE CONDUCTOR OWN RECORDS, and they are 99% clean** —
+Amri 331 of 335, Handan 442 of 447, Lalu Aenal 341 of 342, Azhar 9 of 9. So
+the Field Conductor was right the whole time. About **ten** records carry no
+photo, the silent-drop fault above is why, and those pictures are not
+recoverable: the office-side restore swept every plot and proved nothing
+was left waiting.
+
+**SO THE QUESTION BECAME THE FLOOR, and there was none.** A save needed a
+plot, a date, a work type and a name — a conductor could finish a morning
+having photographed nothing and the screen said nothing. The office asked
+for **at least three**, which is every slot filled, `MAX_PHOTOS` being 3.
+
+**THE COUNT WAS WRITTEN TWICE and that is the part worth keeping.**
+`const MAX_PHOTOS = 3` sat in `WorkSheet.jsx` and again in
+`MaintenanceModule.jsx`, which cost nothing while it was only the number of
+SLOTS — and the moment it is also the number REQUIRED, two copies is the two
+forms demanding different things. **`PhotoSlots.jsx` owns both numbers now**,
+beside the control they are about, the same way `WhoDidIt.jsx` owns
+`needsWhoDidIt`; both forms import them.
+
+`needsPhotos(min, value)` is the one test, asked at the button AND inside
+its own `onClick` in both forms, because a disabled attribute is a paint and
+not a gate. It counts what is IN the slots and never their length: the slots
+keep their numbers, so a cleared first slot is two photos.
+
+**THE EXEMPTIONS ARE ONE NUMBER, not three conditions in two files.** Each
+form works out a single `photoMin` and hands THAT to `needsPhotos` and to
+`PhotoSlots` alike, so what the screen says and what the button allows
+cannot come apart. It is nought for:
+
+- **photos switched off**, where there are no slots on the screen at all.
+  Required there, the form could never be saved by anybody — and that is
+  not hypothetical, it is the state 63 workers are in.
+- **an existing record being EDITED.** Its photos either exist already or
+  exist nowhere, which the restore proved by sweeping every plot and finding
+  nine. Demanding three to put a crew name right is *a lock that protects a
+  mistake rather than a figure*, which this file already says one screen
+  along.
+- **a CORRECTION on the work sheet** (`isDone(plot)`). It opens with empty
+  slots over a record that already carries its three, and a save APPENDS
+  rather than replacing (`saveRecord`, `[...already, ...up.urls]`), so
+  asking for three more is asking for one morning to be photographed twice.
+
+**IT IS SAID WHERE THE SLOTS ARE, never beside the button**: somebody short
+of a photo has to be told at the thing they are about to press.
+`mt.photosRequired` in both languages, and **`mt.photoOptional` is
+suppressed under a floor** — Optional is a lie the moment one is set.
+
+**THE WORKER PORTAL IS NOT IN THIS**, by construction rather than by a rule:
+`WorkerTasks.jsx` is its own screen and says in its own words why it is not
+this module with a flag. Section 7 of the test asserts the ABSENCE, because
+a later hand importing the rule there would take photographs away from the
+one group the office deliberately exempted.
+
+**Nothing to run in the database.** `tests/a_record_needs_its_three_photos
+.cjs` is 37 checks and **23 fail on the previous build**, with 9 more not
+asked there because the rule does not exist to lift — a named failure rather
+than the harness dying, which is the trap the file above it met twice.
+
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
 It is what `isKnownRole` asks, and `isGeneralWorker` reads that to decide

@@ -14,7 +14,66 @@ import { numText } from '../../lib/numberText.js';
  * Every picture is scaled and re-encoded before it leaves the phone (see
  * lib/image.js) — an eight-megabyte camera frame becomes about a tenth of a
  * megabyte, which is what makes keeping three of them per record reasonable.
+ *
+ * ── THREE PHOTOS, AND THE COUNT LIVES HERE ──────────────────────────────
+ *
+ * The office asked for a floor after reading the run: of the Field
+ * Conductors own 1,133 records, about ten carry no photo at all, and
+ * nothing anywhere had ever asked for one. A save needed a plot, a date, a
+ * work type and a name, and a conductor could finish a morning having
+ * photographed nothing without a single word on the screen.
+ *
+ * THE COUNT WAS WRITTEN TWICE before this — `const MAX_PHOTOS = 3` in
+ * WorkSheet.jsx and again in MaintenanceModule.jsx — which cost nothing
+ * while it was only the number of SLOTS. The moment it is also the number
+ * REQUIRED, two copies is the two forms demanding different things, so both
+ * read it from here. MIN and MAX are deliberately the same number: three
+ * slots, all three filled.
+ *
+ * `needsPhotos` is the one test, asked by both forms at the button AND
+ * inside its own onClick, the same shape `needsWhoDidIt` uses, because a
+ * disabled attribute is a paint and not a gate.
+ *
+ * WHAT IS EXEMPT, and each would otherwise make a record uncorrectable:
+ *
+ *   photos switched off   a conductor whose photos switch is off has no
+ *                         slots on the screen at all. Required there, the
+ *                         form could never be saved by anybody.
+ *   editing a record      an old record has no photos in existence —
+ *                         there is nothing to attach, which the restore
+ *                         proved by sweeping every plot and finding nine.
+ *                         Demanding three to fix a crew name is a lock
+ *                         that protects a mistake rather than a figure.
+ *   a correction          the work sheet opens with empty slots on a task
+ *                         already done, and a save APPENDS to what the
+ *                         record holds rather than replacing it, so asking
+ *                         for three more is asking for the same morning to
+ *                         be photographed twice.
+ *
+ * Both callers fold all three into ONE number and hand that same number to
+ * `needsPhotos` and to this control, so what the screen says and what the
+ * button allows cannot come apart.
  */
+
+/** Enough to show the work from more than one angle, few enough that a
+    morning in the field does not turn into a bill for storage. */
+export const MAX_PHOTOS = 3;
+
+/** The floor the office asked for. The same three. */
+export const MIN_PHOTOS = 3;
+
+/** Slots hold nulls, and a caller that has already filtered hands an array
+    of its own, so both shapes have to count the same. */
+export function photoCount(value) {
+  return (Array.isArray(value) ? value : []).filter(Boolean).length;
+}
+
+/** True when this form owes photos it has not got. `min` is nought wherever
+    photos are not being asked for, which is what makes the exemptions above
+    one number rather than three conditions in two files. */
+export function needsPhotos(min, value) {
+  return photoCount(value) < (Number(min) || 0);
+}
 export const CameraIcon = ({ className = 'w-[22px] h-[22px]' }) => (
   <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.5">
     <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -31,7 +90,7 @@ const GalleryIcon = ({ className = 'w-[22px] h-[22px]' }) => (
   </svg>
 );
 
-export default function PhotoSlots({ value, onChange, max = 3, busyLabel }) {
+export default function PhotoSlots({ value, onChange, max = 3, min = 0, busyLabel }) {
   const { t } = useLang();
   const [busy, setBusy] = useState(0);        // the slot being shrunk, or 0
   const [picking, setPicking] = useState(0);  // the slot whose chooser is open
@@ -123,8 +182,18 @@ export default function PhotoSlots({ value, onChange, max = 3, busyLabel }) {
           ? <span className="text-amber-700">{err}</span>
           : taken.length
             ? t('mt.photoSize', { kb: numText(Math.round(bytes / 1024)) })
-            : t('mt.photoOptional')}
+            /* Optional is a lie once a floor is set, and this is the one
+               line on the control that says which it is. */
+            : min ? '' : t('mt.photoOptional')}
       </p>
+
+      {/* Said where the photos are, not beside the button: somebody short of
+          one has to be told at the slots they are about to press. */}
+      {needsPhotos(min, value) && (
+        <p className="text-[11px] font-black text-rose-600 text-center" data-photos-required>
+          {t('mt.photosRequired', { n: numText(min) })}
+        </p>
+      )}
 
       {/* Camera or gallery. Fixed to the viewport rather than to the sheet:
           the sheet scrolls, and a chooser that scrolls away with it is a
