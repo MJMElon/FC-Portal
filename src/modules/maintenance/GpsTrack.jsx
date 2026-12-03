@@ -52,7 +52,8 @@ export default function GpsTrack({ value, onChange }) {
                 {t('mt.trkPointsN', { n: value.points })}
                 {' · '}
                 {formatDuration(
-                  value.started_at && value.ended_at
+                  value.active_s != null ? value.active_s
+                  : value.started_at && value.ended_at
                     ? (Date.parse(value.ended_at) - Date.parse(value.started_at)) / 1000
                     : 0
                 )}

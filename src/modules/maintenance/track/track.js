@@ -26,38 +26,23 @@ export const START_ACCURACY_M = 30;
  * than one with a slightly soft corner in it, and the accuracy is stored per
  * point so a soft corner can be seen for what it is.
  */
-export const KEEP_ACCURACY_M = 60;
+export const KEEP_ACCURACY_M = 50;
 
 /**
  * A fix nearer than this to the last one is not a step, it is the GPS
- * breathing. Standing still for ten minutes should not draw a ball of wool,
- * and it should not fill the record with six hundred points either.
+ * breathing. The floor of the step; see routeMinStep.
  */
 export const MIN_STEP_M = 3;
 
 /**
- * And a jump further than this between two fixes is not a step either — it is
- * the phone changing its mind, usually on the way out of a building. Dropped:
- * a single wild fix otherwise adds a kilometre to the day's distance.
+ * The step is looser where the fix is worse: half the accuracy circle, never
+ * under 3 m and never over 8 m. A standing phone with a wide circle then does
+ * not draw a scribble, and a clear fix still records every few metres.
+ * The same rule Night Watchman uses (routeMinStep in its app.js).
  */
-export const MAX_STEP_M = 120;
-
-/**
- * ...but 120 m is a JUMP only when it happens FAST. Measured against the last
- * point KEPT, a flat 120 m locked the line for good: drop a few rough fixes
- * (under ±60 m is the bar), walk on, and the next good fix is 130 m from the
- * last kept one -- dropped as a jump. So is every fix after it, because the
- * last kept point never moves again. That is the 108 m / 3 fixes line drawn
- * across a plot walked with the screen ON. So the allowance grows with the
- * time since the last kept point, at a brisk walking pace: a wild fix seconds
- * after a good one is still thrown out, a walker who kept walking is not.
- */
-export const MAX_WALK_MPS = 3;
-
-/** How far a step may be after `secs` seconds without a kept point. */
-export function maxStepAfter(secs) {
-  const s = Number(secs);
-  return Math.max(MAX_STEP_M, (Number.isFinite(s) && s > 0 ? s : 0) * MAX_WALK_MPS);
+export const MAX_STEP_LIMIT_M = 8;
+export function routeMinStep(accuracy) {
+  return Math.min(MAX_STEP_LIMIT_M, Math.max(MIN_STEP_M, (accuracy || 0) / 2));
 }
 
 /**
@@ -125,8 +110,9 @@ export function addFix(state, fix) {
 
   const last = points[points.length - 1];
   const step = metresBetween(last, p);
-  if (step < MIN_STEP_M) return { points, distance, added: false, why: 'still' };
-  if (step > maxStepAfter(p[2] - (last[2] || 0))) return { points, distance, added: false, why: 'jump' };
+  if (step < routeMinStep(fix.accuracy)) return { points, distance, added: false, why: 'still' };
+  // No jump limit: a long gap is kept as a real distance, as Night Watchman
+  // keeps it. A wild fix can add distance; a dropped real walk is lost for ever.
 
   return { points: [...points, p], distance: distance + step, added: true, why: null };
 }
@@ -167,7 +153,15 @@ export function trackPayload(state) {
     points: points.length,
     distance_m: Math.round(state.distance || 0),
     started_at: startedAt,
-    ended_at: startedAt ? new Date(Date.parse(startedAt) + seconds * 1000).toISOString() : null,
+    // When Stop was pressed, when the walk is known to have been stopped. The
+    // last fix is only the last place the phone could see, which can be
+    // minutes earlier. Falls back to it for a caller that never passed one.
+    ended_at: state.endedAt
+      || (startedAt ? new Date(Date.parse(startedAt) + seconds * 1000).toISOString() : null),
+    // The time actually walked: Start to Stop with every paused minute taken
+    // off. Null where the caller did not measure it, and the screens then fall
+    // back to ended minus started, which is what they always showed.
+    active_s: state.active_s == null ? null : state.active_s,
     // The first fix, kept in its own columns: "where was this job" is a
     // question the office asks of five hundred rows at once, and it should not
     // cost a JSON array each to answer.
@@ -180,4 +174,21 @@ export function trackPayload(state) {
 /** Opens a spot in whatever map the phone uses. */
 export function mapsUrl(lat, lng) {
   return `https://www.google.com/maps?q=${Number(lat)},${Number(lng)}`;
+}
+
+/**
+ * Seconds of walking: from Start to Stop, with every paused minute taken off.
+ *
+ * `pausedMs` is the total of the paused stretches already finished, and
+ * `pausedAt` is set while the walk is paused right now. A walk paused and then
+ * stopped counts up to the moment it was PAUSED, not to the moment it was
+ * stopped: the minutes after the pause were not walked, however long they sat
+ * there before Stop was pressed.
+ */
+export function activeSecondsOf(state, nowMs) {
+  if (!state || !state.startedAt) return 0;
+  const start = Date.parse(state.startedAt);
+  const end = state.pausedAt ? Date.parse(state.pausedAt) : nowMs;
+  const paused = Number(state.pausedMs) || 0;
+  return Math.max(0, Math.round((end - start - paused) / 1000));
 }
