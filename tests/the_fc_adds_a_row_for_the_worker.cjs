@@ -431,14 +431,13 @@ const PD_D = 'Antracol 50gm';
       ok('none of them claims to be this round',
          w2.every((x) => x.own === false), w2.map((x) => x.own));
 
-      /* 接下来 leads, and an earlier round is offered LAST rather than not at
-         all: a month keyed entirely in its first half would otherwise offer
-         nothing while the office has named the spray perfectly well. */
+      /* An earlier round is never offered: "我现在加的是第二个星期的 不应该
+         出现cyper". */
       const w4 = chemicalsForAdd(N16, 'pd', 4);
       ok('standing in the last round, its own comes first',
          names(w4)[0] === 'Monex 20mL', names(w4));
-      ok('and the rounds behind it are offered last, nearest first',
-         names(w4)[1] === 'Antracol 50gm + Bond 15mL' && w4[1].week === 3, names(w4));
+      ok('and a round that has gone by is NOT offered',
+         names(w4).join(' | ') === 'Monex 20mL', names(w4));
 
       /* The office's own ticked rows are still the first answer where there
          are any — a conductor adding a thirteenth plot to a round of twelve

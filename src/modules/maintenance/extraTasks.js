@@ -191,11 +191,10 @@ export function plannedHas(tasks) {
  *
  * Three things in it:
  *
- * **THE EARLIER ROUNDS ARE OFFERED LAST AND ARE NOT LEFT OUT.** The office
- * said *接下来*, and upcoming is what leads; but a month whose rounds were
- * all keyed early would then offer nothing while the office has named the
- * chemical perfectly well, and an empty dropdown is the fault this change is
- * for. Nearest-first, so round 2 comes before round 1 when standing in 3.
+ * **AN EARLIER ROUND IS NEVER OFFERED.** They were offered last for a day,
+ * and the office took them off: *"我现在加的是第二个星期的 不应该出现cyper"* --
+ * a round that has gone by is not the spray for this week. This round and
+ * the ones after it, and nothing else.
  *
  * **THE ROUND RIDES ON THE OPTION AND NOT ON THE STRING.** The stored
  * chemical is the office's own spelling and nothing else, or it would not
@@ -213,7 +212,7 @@ export function plannedHas(tasks) {
 export function chemicalsForAdd(schedule, workTypeKey, week) {
   const rows = schedule || [];
   const w = Number(week) || 1;
-  const order = [w, ...WEEKS.filter((x) => x > w), ...WEEKS.filter((x) => x < w).reverse()];
+  const order = [w, ...WEEKS.filter((x) => x > w)];
   const out = [];
   const seen = new Set();
   const push = (c, from) => {
