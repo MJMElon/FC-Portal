@@ -20,11 +20,9 @@
  * it skip the paused minutes would put every later point at a time it was not
  * recorded at, and ended_at would say the job finished before it did.
  *
- * The cost is that the first fix after a long pause can be a long way from the
- * last one before it. That is already handled: a step over MAX_STEP_M is not a
- * step, it is the phone changing its mind, and addFix drops it. So a pause
- * leaves a gap in the line rather than a kilometre of false distance — which
- * is the honest drawing of what happened.
+ * The first fix after a long pause can be a long way from the last one before
+ * it. The line then runs straight between them, and the time walked still
+ * leaves out the pause, so the minutes are not counted as walked.
  */
 import { activeSecondsOf, addFix, trackPayload } from '../modules/maintenance/track/track.js';
 import { park, unpark } from '../modules/maintenance/track/parked.js';
@@ -137,11 +135,13 @@ export function save(s) {
 export function load() {
   const s = unpark(TRACK_KEY,
     (x) => !!x.id && !!x.startedAt && Array.isArray(x.points));
-  /* Comes back PAUSED however it went away. The phone was not being watched
-     while the page was gone, so the minutes in between have no fixes;
-     resuming silently would draw a straight line across them and call it
-     walked. The worker presses Resume, and the gap is visible. */
   if (!s) return null;
-  const pausedAt = s.pausedAt || (s.status === 'running' ? s.savedAt : null) || null;
-  return { ...s, status: 'paused', pausedAt };
+  /* A walk that was running when the page went away carries on by itself, as
+     Night Watchman's does. The minutes the page was gone have no fixes, so they
+     are taken off the time walked as a pause, from the last save to now. A walk
+     that was already paused stays paused for the worker to press Resume. */
+  if (s.status === 'running' && s.savedAt) {
+    return resume({ ...s, status: 'paused', pausedAt: s.savedAt }, new Date());
+  }
+  return { ...s, status: 'paused', pausedAt: s.pausedAt || null };
 }

@@ -26,6 +26,7 @@ import {
 import { cachedBoundaries, loadSiteBoundaries } from '../../../lib/siteBoundary.js';
 import { holdScreenAwake } from '../../../lib/screenWake.js';
 import { MAP_TRACK_KEY, clearParked, park, stillFresh, unpark } from './parked.js';
+import { subscribeFix } from '../../../worker/trackWatch.js';
 
 /**
  * What a parked walk has to be before it is offered back.
@@ -247,13 +248,10 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
       flash(t('mt.gpsNone'));
       return undefined;
     }
-    const id = navigator.geolocation.watchPosition(
-      (pos) => {
-        const c = pos.coords || {};
-        const next = {
-          lat: c.latitude, lng: c.longitude,
-          accuracy: c.accuracy == null ? null : Math.round(c.accuracy),
-        };
+    /* One watch for the whole phone, shared with the worker walk — see
+       trackWatch.js. Subscribing is how this map gets fixes; it does not start
+       a second watch of its own. */
+    const unsubscribe = subscribeFix((next) => {
         setOwnFix(next);
         /* The moment a position ARRIVED, which is a different thing from the
            moment one was kept: a fix dropped for being weak still proves the
@@ -273,12 +271,20 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
             return { ...s, ...r };
           });
         }
-      },
-      (err) => flash(err && err.code === 1 ? t('mt.gpsDenied') : t('mt.gpsUnavailable')),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-    );
-    return () => navigator.geolocation.clearWatch(id);
+    });
+    return unsubscribe;
   }, [watchOwn]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* A walk parked when the page was let go comes back by itself, as Night
+     Watchman's does, as soon as there is a fix to walk from. Once only: after
+     that, a walk that is paused on purpose stays paused. */
+  const autoResumed = useRef(false);
+  useEffect(() => {
+    if (autoResumed.current || viewOnly || initial || !watchOwn) return;
+    if (!restored || recording || !state.points.length || !mayStart(ownFix)) return;
+    autoResumed.current = true;
+    resumeRecording();
+  }, [restored, recording, ownFix, viewOnly, initial, watchOwn]);
 
   // ── the clock, while recording ──
   useEffect(() => {

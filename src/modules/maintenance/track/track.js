@@ -26,21 +26,24 @@ export const START_ACCURACY_M = 30;
  * than one with a slightly soft corner in it, and the accuracy is stored per
  * point so a soft corner can be seen for what it is.
  */
-export const KEEP_ACCURACY_M = 60;
+export const KEEP_ACCURACY_M = 50;
 
 /**
  * A fix nearer than this to the last one is not a step, it is the GPS
- * breathing. Standing still for ten minutes should not draw a ball of wool,
- * and it should not fill the record with six hundred points either.
+ * breathing. The floor of the step; see routeMinStep.
  */
 export const MIN_STEP_M = 3;
 
 /**
- * And a jump further than this between two fixes is not a step either — it is
- * the phone changing its mind, usually on the way out of a building. Dropped:
- * a single wild fix otherwise adds a kilometre to the day's distance.
+ * The step is looser where the fix is worse: half the accuracy circle, never
+ * under 3 m and never over 8 m. A standing phone with a wide circle then does
+ * not draw a scribble, and a clear fix still records every few metres.
+ * The same rule Night Watchman uses (routeMinStep in its app.js).
  */
-export const MAX_STEP_M = 120;
+export const MAX_STEP_LIMIT_M = 8;
+export function routeMinStep(accuracy) {
+  return Math.min(MAX_STEP_LIMIT_M, Math.max(MIN_STEP_M, (accuracy || 0) / 2));
+}
 
 /**
  * And this long without a fix, while recording, is not a quiet stretch — it is
@@ -107,8 +110,9 @@ export function addFix(state, fix) {
 
   const last = points[points.length - 1];
   const step = metresBetween(last, p);
-  if (step < MIN_STEP_M) return { points, distance, added: false, why: 'still' };
-  if (step > MAX_STEP_M) return { points, distance, added: false, why: 'jump' };
+  if (step < routeMinStep(fix.accuracy)) return { points, distance, added: false, why: 'still' };
+  // No jump limit: a long gap is kept as a real distance, as Night Watchman
+  // keeps it. A wild fix can add distance; a dropped real walk is lost for ever.
 
   return { points: [...points, p], distance: distance + step, added: true, why: null };
 }
