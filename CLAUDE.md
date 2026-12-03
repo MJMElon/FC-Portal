@@ -1121,30 +1121,33 @@ mine first.
 - **Overlap was already refused** by the unique (consent_id, barcode) and
   the realtime feed; the refusal now NAMES the place that has the seal
   (`scan.duplicateAt`), scanned or keyed alike.
-- **Issue DO is the sync.** The office: a scan is kept on the phone, and
-  pressing Issue DO sends that DO's seals up; from then on they cannot be
-  reset. With no line they stay on the phone, still unresettable, and go up
-  by themselves when the line returns; a record leaves the phone only once
-  the server has taken it. So `saveScanRecord` queues every scan
-  `committed: false`, `flushScanRecords` SKIPs those (`SKIP` in
-  `outbox.js`), `onDoSaved` marks the DO's seals committed (`commitScans`)
-  and flushes, and the app-wide tick and the `online` event send the
-  committed ones. A job with no `committed` field is an older build's and
-  is sent.
-- **Reset clears only scans with no DO yet** (`resetUnsynced`): the
-  uncommitted queued scans of this order leave the outbox and come off the
-  phone. Nothing on the server is deleted and no line is needed.
-  `fcportal_reset_scans` is no longer called. The open order shows how many
-  can still be reset and how many are on an issued DO waiting for a line
-  (`scanQueueCounts`).
+- **A scan goes up the moment it is taken, when there is a line.** It was
+  held on the phone until Issue DO, so the office seal log could only go
+  green once a DO existed; the office then asked: *"如果有网线，就直接。没有就等
+  有的时候就同步"*. `saveScanRecord` queues every scan and the scan screen
+  flushes straight after (`navigator.onLine ? flushScanRecords()`); with no
+  line it waits for the app-wide tick or the `online` event. A job an older
+  build queued with `committed: false` is sent too. Issue DO still marks its
+  seals committed (`commitScans`), which keeps them out of a reset.
+- **Reset clears this phone's scans with no DO yet, on both sides**
+  (`resetMyScans`): the queued ones leave the outbox (`resetUnsynced`, no
+  line needed), and the uploaded ones are deleted by `fcportal_reset_scans`
+  (`resetScansOnServer`, this point only, never a row with a `do_number`),
+  then a broadcast tells the other phones. With no line it clears what is
+  queued and says how many are already in the cloud. It refuses the server
+  half while a DO of this order is still in the DO queue, because the
+  server would read those seals as free.
+- **Sync re-reads EVERY order this phone holds seals for**, not only the
+  open one, so a scan record deleted in Supabase leaves the front page
+  without each order being opened.
 - **The table is the answer for anything synced**: on every read of the
   order, a seal the table has not got and the outbox is not holding comes
   off the phone, whichever point it names (`reconcileWithServer`, the
   outbox read BEFORE the table). That is a seal refused on upload, reset
   elsewhere, or deleted in Supabase.
-- **What it costs**: two phones see each other's seals only after each
-  has issued its DO, so the no-overlap guard and the order-quantity cap across
-  points hold only for synced scans. The database still refuses the
+- **With a line, two phones see each other's seals within seconds**
+  (realtime), so the no-overlap guard and the cap across points hold. A
+  phone with no line sees the other's only once both have uploaded. The database still refuses the
   overlap (unique consent_id, barcode) and the overflow
   (`fcportal_scan_cap`) on upload, and the refused seal then comes off the
   phone with a message.
