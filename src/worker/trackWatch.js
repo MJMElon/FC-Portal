@@ -27,7 +27,7 @@ export const AWAY_ALERT_MS = 20000;
 
 const POSITION_OPTIONS = { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 };
 
-let session = T.load();          // the walk, or null — read back from storage
+let session = null;              // the walk, or null — read back from storage (below)
 let lastFix = null;              // newest position, whether or not a walk runs
 let denied = false;              // the browser refused location
 let geoId = null;
@@ -137,5 +137,11 @@ if (typeof document !== 'undefined') {
   });
 }
 
-// Set once at load so a restored walk is watched as soon as the page is up.
-sync();
+/* A walk saved before the page was let go comes back as soon as IndexedDB has
+   answered, and is watched from then on. If one was started in the meantime
+   that is the one kept: a late answer never replaces a walk in progress. */
+T.load().then((restored) => {
+  if (session === null) session = restored;
+  sync();
+  notifySession();
+}).catch(() => { sync(); });

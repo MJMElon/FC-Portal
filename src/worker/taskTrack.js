@@ -25,7 +25,7 @@
  * leaves out the pause, so the minutes are not counted as walked.
  */
 import { activeSecondsOf, addFix, trackPayload } from '../modules/maintenance/track/track.js';
-import { park, unpark } from '../modules/maintenance/track/parked.js';
+import { loadTrack, saveTrack } from '../lib/trackStore.js';
 
 /** Where a track in progress is kept, so locking the phone cannot lose it. */
 export const TRACK_KEY = 'mjm.worker.track';
@@ -129,12 +129,12 @@ export function elapsed(s, at = new Date()) {
 export function save(s) {
   // When it was written down. A walk the phone lost while running is paused
   // from this moment on load, so the minutes the page was gone are not walked.
-  park(TRACK_KEY, s && { ...s, savedAt: new Date().toISOString() });
+  return saveTrack(TRACK_KEY, s && { ...s, savedAt: new Date().toISOString() });
 }
 
-export function load() {
-  const s = unpark(TRACK_KEY,
-    (x) => !!x.id && !!x.startedAt && Array.isArray(x.points));
+export async function load() {
+  const x = await loadTrack(TRACK_KEY);
+  const s = x && !!x.id && !!x.startedAt && Array.isArray(x.points) ? x : null;
   if (!s) return null;
   /* A walk that was running when the page went away carries on by itself, as
      Night Watchman's does. The minutes the page was gone have no fixes, so they

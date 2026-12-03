@@ -25,7 +25,8 @@ import {
 } from './track.js';
 import { cachedBoundaries, loadSiteBoundaries } from '../../../lib/siteBoundary.js';
 import { holdScreenAwake } from '../../../lib/screenWake.js';
-import { MAP_TRACK_KEY, clearParked, park, stillFresh, unpark } from './parked.js';
+import { MAP_TRACK_KEY, stillFresh } from './parked.js';
+import { dropTrack, loadTrack, saveTrack } from '../../../lib/trackStore.js';
 import { subscribeFix } from '../../../worker/trackWatch.js';
 
 /**
@@ -159,9 +160,8 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     if (initial && initial.track) {
       return { points: initial.track, distance: initial.distance_m || 0, startedAt: initial.started_at };
     }
-    if (viewOnly) return { points: [], distance: 0, startedAt: null };
-    const back = unpark(MAP_TRACK_KEY, cameBackUsable);
-    if (back) return { points: back.points, distance: back.distance || 0, startedAt: back.startedAt };
+    /* A walk parked by the page before is read back in the effect below,
+       once IndexedDB has answered. Starting empty is the safe first frame. */
     return { points: [], distance: 0, startedAt: null };
   });
   const [recording, setRecording] = useState(false);
@@ -320,7 +320,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
   useEffect(() => {
     if (viewOnly) return;
     if (!state.points.length) return;
-    park(MAP_TRACK_KEY, {
+    saveTrack(MAP_TRACK_KEY, {
       points: state.points, distance: state.distance,
       startedAt: state.startedAt, parkedAt: new Date().toISOString(),
       pausedMs: pausedMsRef.current,
@@ -329,12 +329,19 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
 
   /* Said once, on the way in, and only where one actually came back. */
   useEffect(() => {
-    if (viewOnly || initial) return;
-    const back = unpark(MAP_TRACK_KEY, cameBackUsable);
-    if (!back) { clearParked(MAP_TRACK_KEY); return; }   // stale or unreadable: gone for good
-    pausedMsRef.current = Number(back.pausedMs) || 0;
-    setRestored(back.parkedAt || null);
-    flash(t('mt.trkCameBack', { n: back.points.length }));
+    if (viewOnly || initial) return undefined;
+    let live = true;
+    loadTrack(MAP_TRACK_KEY).then((back) => {
+      if (!live || !back) return;
+      if (!cameBackUsable(back)) { dropTrack(MAP_TRACK_KEY); return; }   // stale or unreadable: gone for good
+      // Only if nothing has been walked since the page opened.
+      setState((s) => (s.points.length ? s
+        : { points: back.points, distance: back.distance || 0, startedAt: back.startedAt }));
+      pausedMsRef.current = Number(back.pausedMs) || 0;
+      setRestored(back.parkedAt || null);
+      flash(t('mt.trkCameBack', { n: back.points.length }));
+    });
+    return () => { live = false; };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── draw the dot, the accuracy ring, and the line ──
@@ -483,7 +490,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     setStalled(0);
     setWhy(null);
     setRestored(null);
-    clearParked(MAP_TRACK_KEY);
+    dropTrack(MAP_TRACK_KEY);
     setState({ points: [], distance: 0, startedAt: new Date().toISOString() });
     setRecording(true);
     /* The screen lock is held by an effect on `recording`, not asked for here.
@@ -520,7 +527,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     /* Handed to the record, so there is nothing left to survive. A parked
        walk left behind here would come back on the NEXT job and read as that
        one — which is worse than losing it. */
-    clearParked(MAP_TRACK_KEY);
+    dropTrack(MAP_TRACK_KEY);
     onDone(payload);
   }
 
