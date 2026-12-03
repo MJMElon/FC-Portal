@@ -283,6 +283,10 @@ const en = {
   'mt.syncing': 'Sending…',
   'mt.synced': '{n} record(s) synced.',
   'mt.syncDropped': '{n} record(s) could not be sent and were removed.',
+  /* The record IS saved. What did not happen is the picture, and it is said
+     plainly because it was taken with the app camera and there is no copy in
+     the gallery to go back to. */
+  'mt.photoRefused': 'Saved for {plot}, BUT {n} photo(s) would not upload. Take them again on this record.',
   'mt.waiting': 'Waiting',
   'mt.batchGone': 'no longer in this plot',
   'mt.qtyFromBatches': 'from the batches ticked',
@@ -1252,6 +1256,7 @@ const ms = {
   'mt.syncing': 'Menghantar…',
   'mt.synced': '{n} rekod telah dihantar.',
   'mt.syncDropped': '{n} rekod gagal dihantar dan telah dibuang.',
+  'mt.photoRefused': 'Rekod {plot} disimpan, TETAPI {n} gambar gagal dimuat naik. Sila ambil semula pada rekod ini.',
   'mt.waiting': 'Menunggu',
   'mt.batchGone': 'tiada lagi dalam plot ini',
   'mt.qtyFromBatches': 'daripada batch yang ditanda',

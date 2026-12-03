@@ -949,6 +949,68 @@ phone. Section 15 of the test is 21 checks and **7 fail on the previous
 build**, the first in the office's own shape: *a round the office configured
 and put NOBODY on still offers its chemical*.
 
+## A PHOTO THAT WILL NOT UPLOAD IS NEVER DROPPED IN SILENCE
+
+The office, over the Work Records list: *"FC 说自己每个plot都有拍照 但是现在有
+一部分HQ看不到 FC说拿不到照片因为是用system拍的"*. Their screen read **No
+photo** in red down a column of plots the conductor had photographed — and
+the pictures were taken with the APP CAMERA, so there is no copy in his
+gallery to go back to.
+
+**`uploadMaintPhotos` SWALLOWED EVERY FAILURE INTO A `console.warn` AND
+HANDED BACK THE URLS IT HAD.** The record then saved, the conductor was told
+it saved, and the picture was gone — on a phone, in a nursery, where a
+200 KB upload failing is the ordinary weather. Its own comment argued for it
+(*"a Field Conductor should not be made to key the job again because the
+signal dropped on a picture"*) and the first half of that is right; what it
+got wrong is that **a dropped line is a reason to WAIT, not a reason to
+throw the picture away**.
+
+**THE SPLIT IS THE ONE EVERY OTHER WRITE HERE MAKES**, and the machinery was
+already underneath it: the queued job carries the data URLs, so raising
+hands the whole record to the outbox and the picture goes up on the next
+sweep.
+
+| | |
+|---|---|
+| the LINE (`looksOffline`) | **raise.** `submitRecord` queues the record WITH its pictures and nothing is lost. |
+| a REFUSAL — a policy, a type, a size | the work still saves (a morning must not be lost over a picture) and the COUNT comes back, so the screen says it. |
+
+Four things in it:
+
+- **A BUCKET THAT ANSWERS NO URL AND NO ERROR IS COUNTED**, not ignored.
+  Without that the record saves pointing at nothing and nobody is told —
+  which is the fault, one branch along.
+- **THE MESSAGE REPLACES THE SAVED LINE rather than following it.** One
+  toast replaces another on this screen, so said after it, *saved* would be
+  the last thing left standing and the photo is the part that did not
+  happen. It still says the record is saved, because it is.
+- **BOTH SAVE HANDLERS** — the sheet and the form — read it back. One of two
+  is the thinner copy this file is full of.
+- **The worker portal already said its half** (`photosDropped`, for a
+  refused TICKET) and is untouched. Its per-picture loop is the same
+  best-effort shape and is the next one to carry this, the day the office
+  reports it from a worker phone.
+
+**WHAT IT DOES NOT DO IS TELL YOU WHICH ONE HAPPENED TO THE PICTURES THAT
+ARE ALREADY MISSING**, and that is not knowable from here — this environment
+cannot reach Supabase. `shared/CHECK_why_a_maintenance_photo_is_missing.sql`
+in the office repository is what answers it off the data: whether the
+`documents` bucket is public at all, which records carry no link, which
+links name a file that is NOT in the bucket, and — the good news case — any
+file sitting in the bucket that no record names, which is a picture that can
+still be put back.
+
+`tests/a_photo_that_will_not_upload_is_said.cjs` is 25 checks and **16 fail
+on the previous build**, the headline one being *sendRecord does not save the
+row either → got 1*: on the previous code a dropped line wrote the record
+with no photo. It **lifts `uploadMaintPhotos` and `sendRecord` out of the
+shipped file** rather than importing them — `data.js` reaches
+`supabaseClient.js`, which reads `import.meta.env` and is undefined outside
+Vite — and reads every answer through `URLS`/`REF`/`PREF`, because the
+previous code hands back a bare ARRAY and `r.urls.length` **took the harness
+down** on it with every check underneath unasked. Same trap, again.
+
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
 It is what `isKnownRole` asks, and `isGeneralWorker` reads that to decide

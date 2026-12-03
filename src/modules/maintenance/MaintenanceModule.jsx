@@ -687,7 +687,7 @@ export default function MaintenanceModule({
       || { plot_name: task.plot, nursery_name: task.nursery || nursery || null };
     setSaving(true);
     try {
-      const { queued } = await source.submitRecord({
+      const { queued, photosRefused } = await source.submitRecord({
         plot,
         workTypeKey: sheet.workType.key,
         // Today, always: the record says the job was done, and it is being
@@ -708,7 +708,14 @@ export default function MaintenanceModule({
         flash(t('mt.savedOffline', { plot: task.plot }));
         await refreshPending();
       } else {
-        flash(t('mt.savedToast', { work: workTypeLabel(sheet.workType, lang), plot: task.plot }));
+        /* A PICTURE THE SERVER WOULD NOT TAKE IS SAID, and said INSTEAD of
+           the ordinary saved line rather than behind it: one toast replaces
+           another, so "saved" would be the last thing left on screen and the
+           photo is the part that did not happen. It is the record that is
+           saved either way. */
+        flash(photosRefused
+          ? t('mt.photoRefused', { n: photosRefused, plot: task.plot })
+          : t('mt.savedToast', { work: workTypeLabel(sheet.workType, lang), plot: task.plot }));
         reload();
       }
     } catch (e) {
@@ -723,7 +730,7 @@ export default function MaintenanceModule({
     const plot = visiblePlots.find((p) => p.plot_name === form.plotName);
     if (!plot) return;
     try {
-      const { queued } = await source.submitRecord({
+      const { queued, photosRefused } = await source.submitRecord({
         id: editing && editing.record ? editing.record.id : null,
         plot,
         workTypeKey: form.workTypeKey,
@@ -741,10 +748,12 @@ export default function MaintenanceModule({
         flash(t('mt.savedOffline', { plot: plot.plot_name }));
         await refreshPending();
       } else {
-        flash(t('mt.savedToast', {
-          work: workTypeLabel(workTypeByKey(form.workTypeKey), lang),
-          plot: plot.plot_name,
-        }));
+        flash(photosRefused
+          ? t('mt.photoRefused', { n: photosRefused, plot: plot.plot_name })
+          : t('mt.savedToast', {
+            work: workTypeLabel(workTypeByKey(form.workTypeKey), lang),
+            plot: plot.plot_name,
+          }));
         reload();
       }
       setEditing(null);

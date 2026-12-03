@@ -212,27 +212,52 @@ export async function loadTrack(id) {
  * rather than a column in the database: these are files, and the database has
  * a disk to protect.
  *
- * Best effort per photo. One that will not upload is left out rather than
- * losing the record it belongs to — a Field Conductor should not be made to
- * key the job again because the signal dropped on a picture.
+ * A PICTURE REFUSED BY THE LINE TAKES THE WHOLE JOB BACK INTO THE QUEUE, and
+ * a picture refused by the SERVER is left out and SAID.
+ *
+ * It used to swallow both into a console.warn and hand back the urls it had.
+ * The record then saved, the conductor was told it saved, and the picture was
+ * gone — **and these are taken with the app camera, so there is no copy in
+ * the phone gallery to go back to.** The office met it from the other end:
+ * a Field Conductor who photographed every plot, and a Work Records list
+ * reading "No photo" on a part of them.
+ *
+ * The split is the one every other write here makes. A dropped connection is
+ * a reason to WAIT: the queued job carries the data URLs, so raising hands
+ * the whole record to the outbox and the picture goes up with it on the next
+ * sweep. A refusal — a policy, a type, a size — is an answer no retry will
+ * change, so the work still goes in (a morning must not be lost over a
+ * picture) and the count comes back for somebody to be told.
  */
 export async function uploadMaintPhotos(dataUrls, { plot, workTypeKey, date }) {
   const urls = [];
+  let refused = 0;
   for (let i = 0; i < (dataUrls || []).length; i++) {
+    const safe = (s) => String(s || '').replace(/[^0-9A-Za-z_-]+/g, '_');
+    const path = `maint_photos/${safe(date)}/${safe(plot)}_${safe(workTypeKey)}_${Date.now()}_${i}.jpg`;
     try {
-      const safe = (s) => String(s || '').replace(/[^0-9A-Za-z_-]+/g, '_');
-      const path = `maint_photos/${safe(date)}/${safe(plot)}_${safe(workTypeKey)}_${Date.now()}_${i}.jpg`;
       const { error } = await supabase.storage
         .from('documents')
         .upload(path, dataUrlToBlob(dataUrls[i]), { contentType: 'image/jpeg', upsert: true });
-      if (error) { console.warn('[maintenance] photo upload failed:', error.message); continue; }
+      if (error) {
+        if (looksOffline(error)) throw error;          // the line: wait, do not drop it
+        console.warn('[maintenance] photo refused:', error.message);
+        refused++;
+        continue;
+      }
       const { data } = supabase.storage.from('documents').getPublicUrl(path);
+      /* No public url and no error is the bucket answering something this
+         code cannot use. Counted rather than ignored, or the record saves
+         pointing at nothing and nobody is told. */
       if (data && data.publicUrl) urls.push(data.publicUrl);
+      else refused++;
     } catch (e) {
-      console.warn('[maintenance] photo upload failed:', e);
+      if (looksOffline(e)) throw e;
+      console.warn('[maintenance] photo refused:', e);
+      refused++;
     }
   }
-  return urls;
+  return { urls, refused };
 }
 
 /**
@@ -308,7 +333,8 @@ export const MAINT_JOB = 'maint_record';
  * if the attempt failed for a reason a retry could fix. Either way the Field
  * Conductor gets an answer immediately and never loses the work.
  *
- * Returns { queued } so the screen can say which happened.
+ * Returns { queued, photosRefused } so the screen can say which happened —
+ * and, where the server would not take a picture, that it did not.
  */
 export async function submitRecord(args) {
   if (!isOnline()) {
@@ -316,8 +342,8 @@ export async function submitRecord(args) {
     return { queued: true };
   }
   try {
-    await sendRecord(args);
-    return { queued: false };
+    const r = await sendRecord(args);
+    return { queued: false, photosRefused: (r && r.photosRefused) || 0 };
   } catch (e) {
     if (e && e.message === BATCH_SETUP_NEEDED) throw e;   // saved; only columns missing
     if (looksOffline(e)) {
@@ -331,15 +357,20 @@ export async function submitRecord(args) {
 /**
  * Everything a queued record needs doing, in order: the photos up to storage,
  * then the row. Used by submitRecord and, later, by the flush.
+ *
+ * Answers how many pictures the server would not take, so the screen can say
+ * it. A dropped line does not come back here at all — the uploader raises and
+ * the whole job waits in the queue with its pictures.
  */
 export async function sendRecord(args) {
   const { photos, ...rest } = args || {};
   const already  = (photos || []).filter((u) => u && !String(u).startsWith('data:'));
   const fresh    = (photos || []).filter((u) => u && String(u).startsWith('data:'));
-  const uploaded = fresh.length
+  const up = fresh.length
     ? await uploadMaintPhotos(fresh, { plot: rest.plot && rest.plot.plot_name, workTypeKey: rest.workTypeKey, date: rest.date })
-    : [];
-  await saveRecord({ ...rest, photoUrls: [...already, ...uploaded] });
+    : { urls: [], refused: 0 };
+  await saveRecord({ ...rest, photoUrls: [...already, ...up.urls] });
+  return { photosRefused: up.refused };
 }
 
 /** Send everything the queue is holding. */
