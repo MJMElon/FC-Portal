@@ -54,13 +54,16 @@ const src = fs.readFileSync(WS, 'utf8');
 
 const H = 3600e3;
 
-/* ── 1. THE WINDOW IS DECLARED AND IT IS A DAY ─────────────────────────── */
+/* ── 1. THE WINDOW IS DECLARED AND IT IS NOUGHT ────────────────────────── */
+/* It shipped as a day and the office closed it the rest of the way in one
+   sentence: *"只要一没有苗 不管怎样工人那边都看不到 做得到吗？？"* — and the
+   only number that answers that is nought, because a phone with no signal
+   cannot know a 3rd culling was keyed an hour ago. */
 console.log('\n1. The window');
 const decl = /export const BATCHES_GOOD_FOR_H\s*=\s*(\d+)/.exec(src);
 ok('workerMaintSource declares how old a cached balance may be', !!decl);
-const HOURS = decl ? Number(decl[1]) : 0;
-ok('…as a positive number of hours', HOURS > 0, HOURS);
-ok('…and it is a day, which is one shift away from signal', HOURS === 24, HOURS);
+const HOURS = decl ? Number(decl[1]) : -1;
+ok('…and it is NOUGHT: the cache is not asked at all', HOURS === 0, HOURS);
 
 /* ── Lift the method out of the shipped file ───────────────────────────── */
 /* A METHOD, so the body opens after the parameter list and not at the first
@@ -85,7 +88,7 @@ ok('loadPlotBatches lifts out of the shipped file', !!body);
 function run({ online, cache, answer, throws }) {
   const calls = { read: 0, wrote: null };
   const scope = {
-    BATCHES_GOOD_FOR_H: HOURS || 24,
+    BATCHES_GOOD_FOR_H: HOURS < 0 ? 0 : HOURS,
     workerId: 7,
     token: 'tok',
     isOnline: () => online,
@@ -125,14 +128,22 @@ const standing = (map) => [...(map || new Map()).keys()].sort();
 
   /* ── 2. WITH NO SIGNAL ──────────────────────────────────────────────── */
   console.log('\n2. With no signal');
+  /* THE OFFICE'S SENTENCE, ASKED AT ITS HARDEST: an hour old is as fresh as
+     a cached balance ever gets, and it is still not believed. */
   const a = await safe('offline, fresh', () => run({ online: false, cache: FRESH }));
-  eq('a balance read an hour ago is still believed', standing(a && a.map), ['U14-R']);
+  eq('a balance read AN HOUR ago offers nothing either', standing(a && a.map), []);
   ok('…and nothing was read over the wire', !!a && a.calls.read === 0, a && a.calls.read);
 
   /* THE OFFICE'S OWN CASE. */
   const b = await safe('offline, stale', () => run({ online: false, cache: STALE }));
   eq('a balance read 30 hours ago offers NOTHING — the office own U14-R',
      standing(b && b.map), []);
+
+  /* WRITTEN IN THE SAME MILLISECOND, which `age > 0` would have believed —
+     a rule the office reads as absolute must not have a case in it. */
+  const a0 = await safe('offline, this instant', () => run({
+    online: false, cache: { map: FRESH.map, at: Date.now() } }));
+  eq('…nor one written this very instant', standing(a0 && a0.map), []);
 
   /* MEASURED IN BOTH DIRECTIONS, like the parked walk: a phone whose clock
      runs ahead caches in the future, and a one-sided test keeps exactly the
@@ -164,7 +175,8 @@ const standing = (map) => [...(map || new Map()).keys()].sort();
   eq('a stale cache is not resurrected by a failed read', standing(g && g.map), []);
   const h = await safe('online, read fails, fresh', () => run({
     online: true, cache: FRESH, throws: new Error('network request failed') }));
-  eq('…while a fresh one still answers', standing(h && h.map), ['U14-R']);
+  eq('…and neither is a fresh one, now the window is nought',
+     standing(h && h.map), []);
 
   /* A REFUSAL IS NOT A DROPPED LINE. The office's balance view may not exist
      on a database nobody has migrated; the board copes with no batches and

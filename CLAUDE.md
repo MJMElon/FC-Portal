@@ -791,20 +791,41 @@ arrived — their GPS stamps are on the right days and their `created_at` is
 not — and a phone with no signal is exactly when the cached copy is reached
 for.
 
-**SO IT EXPIRES** (`BATCHES_GOOD_FOR_H`, a day), and the direction is the
-safe one: a chip not offered costs a TAP, because the plot is still on the
-FC Portal's own picker, which is `shared_plots` and not this; a chip offered
-wrongly costs a record against ground with nothing growing on it, which the
-office then has to find, question and send back.
+**SO IT IS NOT ASKED AT ALL** (`BATCHES_GOOD_FOR_H`, nought). It shipped as
+a day — one shift away from signal — and the office closed the rest of the
+way in one sentence: *"只要一没有苗 不管怎样工人那边都看不到 做得到吗？？"*
+
+**NOUGHT IS THE ONLY NUMBER THAT ANSWERS THAT, and the reason is physics
+rather than taste: a phone with no signal cannot know a 3rd culling was
+keyed an hour ago.** Any window at all is a window in which an emptied
+replant is still being offered.
+
+**WHAT IT COSTS WAS NAMED BEFORE IT WAS DONE, and the office chose it with
+the cost in front of them:** a worker standing in a replant that really does
+have seedlings, with no signal, is offered no chip either, and that morning
+has to be keyed by the Field Conductor — whose picker is `shared_plots` and
+has never asked this question. The direction is the safe one all the same: a
+chip not offered costs a TAP; a chip offered wrongly costs a record against
+ground with nothing growing on it, which the office then has to find,
+question and send back.
+
+**THE NUMBER STAYS A NUMBER** rather than the branch being deleted, so the
+decision has one place to live and one line to change the day they want a
+window back; `cacheBatches` still writes on every good read, so putting an
+hour there is the whole of it. **Nought means NEVER, spelled out** rather
+than left to `age > 0`, which would believe a copy written in the same
+millisecond — a rule the office reads as absolute must not have a case in
+it.
 
 Four things in it, and two are rules this file already has:
 
 - **NOTHING ELSE ON THE LIST IS TOUCHED.** The schedule, the plots and the
   records keep their own caches, so a worker offline for a week still has
   the whole of the office's own list — minus the replant chips.
-- **MEASURED IN BOTH DIRECTIONS**, like the parked walk: a phone whose clock
-  runs ahead caches in the future, and a one-sided test keeps exactly the
-  copy it should drop.
+- **THE AGE TEST STAYS THOUGH THE WINDOW IS NOUGHT**, because the window is
+  one number and that is where it would bite. **MEASURED IN BOTH
+  DIRECTIONS**, like the parked walk: a phone whose clock runs ahead caches
+  in the future, and a one-sided test keeps exactly the copy it should drop.
 - **A DROPPED LINE AGES THE CACHE TOO, and that is the path this most likely
   took.** `navigator.onLine` says yes on a dead network, so the read is
   attempted, throws, and `looksOffline` sends it to the same fallback — a
@@ -827,8 +848,11 @@ than a plot that is empty. The day the office reports that, this is the same
 one-line change, one file along.
 
 **Nothing to run in the database.**
-`tests/a_stale_balance_does_not_offer_an_empty_replant.cjs` is 18 checks and
-**6 fail on the previous build**, the headline one in the office's own terms.
+`tests/a_stale_balance_does_not_offer_an_empty_replant.cjs` is 18 checks:
+**6 fail on the build before any of this, and 4 on the build that had the
+day-long window** — the headline one being *a balance read AN HOUR ago
+offers nothing either*, which is the office's sentence asked at its
+hardest.
 It **lifts `loadPlotBatches` out of the shipped file** — that module pulls in
 supabase and the outbox — and drives the OLD body with the new window in
 scope, so the previous build fails by NAME rather than leaving ten checks

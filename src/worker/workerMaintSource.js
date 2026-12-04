@@ -41,12 +41,28 @@ import {
    it under the wrong name and against the wrong boundary. */
 export const WORKER_MAINT_JOB = 'worker_maint_record';
 
-/* How old a cached plot balance may be and still be believed — see
-   loadPlotBatches, which is the only thing that reads it. A day, because
-   that is the span of one shift away from signal: the question it answers
-   ("is anything standing in this replant") changes the moment a 3rd culling
-   is keyed, and the cost of being wrong is a record against empty ground. */
-export const BATCHES_GOOD_FOR_H = 24;
+/* HOW OLD A CACHED PLOT BALANCE MAY BE AND STILL BE BELIEVED: NOUGHT.
+
+   It shipped as a day, which is the span of one shift away from signal, and
+   the office closed the door the rest of the way in one sentence — *"只要
+   一没有苗 不管怎样工人那边都看不到 做得到吗？？"*
+
+   IT IS DONE BY NOT ASKING THE CACHE AT ALL, and there is no other way: a
+   phone with no signal cannot know a 3rd culling was keyed an hour ago, so
+   any window at all is a window in which an emptied replant is still being
+   offered. Nought is the only number that answers their sentence.
+
+   WHAT IT COSTS, and it was said before it was done: a worker standing in a
+   replant that really does have seedlings, with no signal, is offered no
+   chip either, and that morning has to be keyed by the Field Conductor —
+   whose picker is `shared_plots` and has never asked this question. The
+   office chose that with the cost in front of them.
+
+   It is kept as a NAMED NUMBER rather than deleted so the decision has one
+   place to live and one line to change the day they want the window back.
+   The write stays too: `cacheBatches` still records every good read, so
+   putting an hour here is the whole of it. */
+export const BATCHES_GOOD_FOR_H = 0;
 
 /** The record shape the module expects, from what the RPC returns. */
 function asRecords(rows) {
@@ -273,20 +289,28 @@ export function makeWorkerMaintSource(token, workerId = null) {
        outbox for days, which is a phone that had no signal, which is
        exactly when the fallback is reached.
 
-       SO IT EXPIRES, and the direction is the safe one. A chip that is not
-       offered costs a tap: the plot is still on the FC Portal's own picker,
-       which is `shared_plots` and not this. A chip offered wrongly costs a
-       record against ground with nothing growing on it — which is somebody
-       keying a morning the office then has to find, question and send back.
+       SO IT IS NOT ASKED AT ALL — see BATCHES_GOOD_FOR_H, which the office
+       closed from a day to nought: *"只要一没有苗 不管怎样工人那边都看不到"*.
+       The direction is the safe one. A chip that is not offered costs a
+       tap: the plot is still on the FC Portal's own picker, which is
+       `shared_plots` and not this. A chip offered wrongly costs a record
+       against ground with nothing growing on it — which is somebody keying
+       a morning the office then has to find, question and send back.
        Nothing else on the list is touched: the schedule, the plots and the
        records keep their own caches, so a worker offline for a week still
        has the whole of the office's own list, minus the replant chips.
 
-       MEASURED IN BOTH DIRECTIONS, like the parked walk: a phone whose
-       clock runs ahead caches in the future, and a one-sided test would
-       keep exactly the copy it should drop. */
+       THE AGE TEST STAYS THOUGH THE WINDOW IS NOUGHT, because the window is
+       one number and this is where it would bite. MEASURED IN BOTH
+       DIRECTIONS, like the parked walk: a phone whose clock runs ahead
+       caches in the future, and a one-sided test would keep exactly the
+       copy it should drop. */
     async loadPlotBatches() {
       const fallback = () => {
+        /* NOUGHT MEANS NEVER, spelled out rather than left to `age > 0` —
+           which would believe a copy written in the same millisecond, and a
+           rule the office reads as absolute must not have a case in it. */
+        if (!(BATCHES_GOOD_FOR_H > 0)) return new Map();
         const hit = cachedBatches(workerId);
         if (!hit) return new Map();
         const age = Math.abs(Date.now() - (Number(hit.at) || 0));
