@@ -41,6 +41,13 @@ import {
    it under the wrong name and against the wrong boundary. */
 export const WORKER_MAINT_JOB = 'worker_maint_record';
 
+/* How old a cached plot balance may be and still be believed — see
+   loadPlotBatches, which is the only thing that reads it. A day, because
+   that is the span of one shift away from signal: the question it answers
+   ("is anything standing in this replant") changes the moment a 3rd culling
+   is keyed, and the cost of being wrong is a record against empty ground. */
+export const BATCHES_GOOD_FOR_H = 24;
+
 /** The record shape the module expects, from what the RPC returns. */
 function asRecords(rows) {
   return sortRecords(rows || []);
@@ -247,8 +254,45 @@ export function makeWorkerMaintSource(token, workerId = null) {
       }
     },
 
+    /* ── A STALE BALANCE OFFERS A PLOT THAT HAS NOTHING STANDING IN IT ──
+       The office found it on their own board: U14-R and U15-R were recorded
+       by two workers on 26 and 28 Nov, and BOTH had been emptied by a 3rd
+       culling weeks earlier — *"28号U14-R U15-R根本没有苗 没有的话 就不可以
+       show 那工人怎么按到?"*
+
+       They are right, and the live rule is not what let it through: this map
+       is read for ONE question — which of this worker's -R plots have
+       seedlings standing — and `worker_plot_batches` answers `qty > 0` off
+       the Movement Report, which has had no row for either plot since early
+       November. Asked online, neither plot can draw a chip.
+
+       THE HOLE IS THIS CACHE, which had no age at all. `batchesAt` was
+       written on every good read and then read by nobody, so a phone that
+       last got a good answer while the replant still had stock went on
+       offering it FOR EVER — and those two records were queued in the
+       outbox for days, which is a phone that had no signal, which is
+       exactly when the fallback is reached.
+
+       SO IT EXPIRES, and the direction is the safe one. A chip that is not
+       offered costs a tap: the plot is still on the FC Portal's own picker,
+       which is `shared_plots` and not this. A chip offered wrongly costs a
+       record against ground with nothing growing on it — which is somebody
+       keying a morning the office then has to find, question and send back.
+       Nothing else on the list is touched: the schedule, the plots and the
+       records keep their own caches, so a worker offline for a week still
+       has the whole of the office's own list, minus the replant chips.
+
+       MEASURED IN BOTH DIRECTIONS, like the parked walk: a phone whose
+       clock runs ahead caches in the future, and a one-sided test would
+       keep exactly the copy it should drop. */
     async loadPlotBatches() {
-      const fallback = () => (cachedBatches(workerId) || { map: new Map() }).map;
+      const fallback = () => {
+        const hit = cachedBatches(workerId);
+        if (!hit) return new Map();
+        const age = Math.abs(Date.now() - (Number(hit.at) || 0));
+        if (age > BATCHES_GOOD_FOR_H * 3600e3) return new Map();
+        return hit.map;
+      };
       if (!isOnline()) return fallback();
       try {
         const map = asBatchMap(await api.plotBatches(token));

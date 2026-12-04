@@ -768,6 +768,75 @@ own header warns about, met inside the file that warns about it.
 **Nothing to run in the database**, and nothing to bump: this repository is
 built by CI, so there is no `?v=` on anything here.
 
+#### AND A STALE BALANCE OFFERED A REPLANT WITH NOTHING IN IT
+
+The office, over two rows on their own Work Records list: *"28号U14-R U15-R
+根本没有苗 没有的话 就不可以show 那工人怎么按到?"* Two workers recorded
+U14-R on 26 Nov and U15-R on 28 Nov, and **both plots had been emptied by a
+3rd culling weeks before.**
+
+**THE LIVE RULE WAS NEVER THE FAULT, which was checked before anything was
+changed.** The chip asks one question — which of this worker's -R plots have
+seedlings standing — and `worker_plot_batches` answers `qty > 0` off
+`shared_plot_batch_balance`, which has had **no row at all** for either plot
+since the last transfer out. Asked online, neither can draw a chip. Nor was
+it the schedule (the office keyed nothing for either plot that month) or the
+FC (`nops_maint_extra_tasks` is empty in the whole database).
+
+**THE HOLE IS THE CACHE, and it had no age at all.** `cacheBatches` wrote
+`batchesAt` on every good read and **nothing ever read it back**, so a phone
+that last got a good answer while the replant still had stock went on
+offering it FOR EVER. Both records sat in the OUTBOX for days before they
+arrived — their GPS stamps are on the right days and their `created_at` is
+not — and a phone with no signal is exactly when the cached copy is reached
+for.
+
+**SO IT EXPIRES** (`BATCHES_GOOD_FOR_H`, a day), and the direction is the
+safe one: a chip not offered costs a TAP, because the plot is still on the
+FC Portal's own picker, which is `shared_plots` and not this; a chip offered
+wrongly costs a record against ground with nothing growing on it, which the
+office then has to find, question and send back.
+
+Four things in it, and two are rules this file already has:
+
+- **NOTHING ELSE ON THE LIST IS TOUCHED.** The schedule, the plots and the
+  records keep their own caches, so a worker offline for a week still has
+  the whole of the office's own list — minus the replant chips.
+- **MEASURED IN BOTH DIRECTIONS**, like the parked walk: a phone whose clock
+  runs ahead caches in the future, and a one-sided test keeps exactly the
+  copy it should drop.
+- **A DROPPED LINE AGES THE CACHE TOO, and that is the path this most likely
+  took.** `navigator.onLine` says yes on a dead network, so the read is
+  attempted, throws, and `looksOffline` sends it to the same fallback — a
+  fresh-only test on the `!isOnline()` branch would have closed half of it.
+- **A REFUSAL IS STILL NOT A DROPPED LINE.** A database with no balance view
+  answers an empty map and the board opens, exactly as before.
+
+**WHAT IS NOT CLAIMED, and it is named rather than buried: this is the only
+hole in the rule, not a proof of what happened on the 26th.** For the cache
+to have been the route, that phone has to have had a good read while the
+plot still had stock and none since — which its outbox makes likely and
+nothing in the database can settle. The hole is real either way and had to
+close; whether it is what those two workers pressed is not knowable from
+here.
+
+**The FC Portal's own `loadPlotBatches` keeps the un-aged cache**, and that
+is a decision rather than an oversight: there the map is the batch TICK list
+on the conductor's form, and a stale one offers a batch that has gone rather
+than a plot that is empty. The day the office reports that, this is the same
+one-line change, one file along.
+
+**Nothing to run in the database.**
+`tests/a_stale_balance_does_not_offer_an_empty_replant.cjs` is 18 checks and
+**6 fail on the previous build**, the headline one in the office's own terms.
+It **lifts `loadPlotBatches` out of the shipped file** — that module pulls in
+supabase and the outbox — and drives the OLD body with the new window in
+scope, so the previous build fails by NAME rather than leaving ten checks
+unasked. Its own `ok()` takes a CONDITION, and the first run of this file
+passed on the code it was written to fail, because an array handed to it is
+truthy whatever it holds, `[]` included: every comparison of a value goes
+through `eq()` now.
+
 ### AND A PLOT THE OFFICE NEVER PLANNED AT ALL: the FC adds the row
 
 The replant work above ends by saying the worker's list is the office
