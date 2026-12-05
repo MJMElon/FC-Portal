@@ -768,6 +768,249 @@ own header warns about, met inside the file that warns about it.
 **Nothing to run in the database**, and nothing to bump: this repository is
 built by CI, so there is no `?v=` on anything here.
 
+### AND A PLOT THE OFFICE NEVER PLANNED AT ALL: the FC adds the row
+
+The replant work above ends by saying the worker's list is the office
+schedule and nothing else. The office took the next step off that sentence
+themselves: *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工人才
+开始做就有track record了"*.
+
+**THE CONDUCTOR COULD ALREADY RECORD IT, WHICH IS WHY THIS IS ABOUT THE
+WALK.** His own plot picker is `shared_plots` and not the plan, so a job on a
+plot the office could not name on the 1st has always been keyable at his end
+— and the record then carries HIS morning: no worker, and no track. A GPS
+line is recorded by the person who walks the plot, and until there is a row
+on the worker's list there is no way for that person to record anything.
+
+**IT IS NOT WRITTEN INTO THE PLAN, and that was the decision rather than a
+detail of it.** `nops_maint_state.payload` is written WHOLE by the office's
+Work Maintenance page on every Save Schedule, so a row a phone put inside it
+is one the next office save drops silently — possibly while somebody is
+standing in the plot. So the rows live in `nops_maint_extra_tasks` beside the
+plan and are merged on the phone, which is the same shape the replant chips
+already use: `src/modules/maintenance/extraTasks.js` is the whole rule, pure,
+rows in and rows out.
+
+**TWO READERS, ONE RULE, AND THAT IS WHY THE MERGE IS A FILE OF ITS OWN.**
+The worker holds the plan as ONE flat list (`periodTasks`) and the conductor
+holds it as one list per work type (`tasksByWeek`), so the question *is this
+job already planned* is asked in two shapes. Asked twice it would drift, and
+the drift has exactly one symptom: the conductor presses Add, the office keys
+the same row, and his copy stands on his screen alone. `plannedHas` is that
+question and `withExtraByJob` is the conductor's half of it.
+
+Seven things in it, and five are rules this file already has:
+
+- **THE PLAN WINS.** The office keying the very row he added is the ordinary
+  way one of these ends, and the same job twice on one list is the job done
+  twice — the one failure this screen must not have.
+- **MATCHED ON THE CHEMICAL AS WELL AS THE PLOT.** P and D are two sprays on
+  one plot in one week and this system has always told them apart by their
+  chemical, so suppressing on the plot alone would take his D spray off the
+  moment the office keyed the P. The one case that cannot be told apart is a
+  row carrying NO chemical: there is nothing to compare, so any planned row
+  for that job and plot stands it down — erring towards one row rather than
+  two, because a row lost is a row somebody can see is missing and add
+  again, and a row twice is a plot sprayed twice.
+- **THE CHEMICAL IS THE OFFICE'S OWN, TAKEN OFF THE PLAN, and never typed.**
+  A conductor adding a thirteenth plot to a round of twelve is adding it to
+  THAT round, so the answer is the distinct chemicals the planned rows
+  carry — which cannot come to disagree with them, where a second derivation
+  off the payload could. Where the office planned nothing for the week there
+  is nothing to take and the row carries none, which is honest and is what a
+  weeding row has always looked like. A chemical keyed by hand would be a
+  second spelling of one the office already named, and the two would not
+  pair when the record reaches the office.
+- **A REMOVAL IS A RECORD AND NEVER A DELETE**, and the unique index is
+  PARTIAL on `removed_at` so the same plot can be added again afterwards.
+  Same choice the rejected signup and the admin-closed plot made.
+- **THE CROSS IS A SIBLING OF THE CHIP, never a child.** The chip opens the
+  row, so a cross inside it fires both — and a button inside a button is not
+  a thing a browser will draw anyway.
+- **IT IS A PANEL AND NEVER A `prompt()`.** A prompt is dismissed out of
+  habit, and a cancel that looks like a save is the one shape this screen
+  must not have.
+- **THE BOUNDARY IS ASKED ON THE PHONE AND IN THE DATABASE.**
+  `worker_extra_tasks` scopes by PLOT — not merely by nursery, which
+  `worker_schedules` does — because `worker_submit_maint` refuses a save
+  against a plot `worker_plots` does not return and raises 42501. A row
+  offered outside the boundary is a plot somebody walks and is only then
+  refused for, AFTER the walk.
+
+**THE DIAL'S OWN RULE HAD TO BEND, and it is named rather than buried.**
+*"Nothing due is nothing to record, so the column is not a target"* was right
+for as long as the form could only confirm what the office had planned. A
+conductor who may add needs to reach exactly the sheet with no plots on it —
+a job the office planned nothing for is the likeliest place a row is missing
+— so `canAdd` makes an empty column pressable for him. Still greyed, because
+nothing is due.
+
+**MAY HE? `maySchedule && mayRecord` and nothing narrower**, which is exactly
+*this person reads the plan and records work against it* — the two things an
+added row sits between. It is DELIBERATELY NOT a switch of its own: every key
+in `MAINT_FUNCTION_DEFAULT` defaults ON, so a new one would be handed to
+everybody on the morning it shipped and would have to be added to the
+office's own copy in the other repository before it could be narrowed at all.
+The day they want it narrowed, that is the one line. **A worker cannot add**
+by construction rather than by a rule — `workerMaintSource` has no
+`addExtraTask`, so the button is not there.
+
+**WHAT IT COSTS, and both are named: the store figures do not move**, because
+`weekUsage` is the office's own arithmetic over the payload and an added plot
+is not in it — so a conductor who adds a plot draws its chemical knowing he
+added it. And **the office sees nothing until the work is done**, which is
+their own answer (*"工人做了才出现"*): the record arrives, the conductor
+verifies it, and the Work Maintenance page turns a verified record matching
+no planned round into a row of its own. No office screen was added for this.
+
+**And where the row lands is the SORT'S business.** `periodTasks` orders the
+whole list by plot and then by work type at its foot, so pushing is enough —
+an added row reads as an ordinary row among its plot's other jobs. Splicing
+it in by hand was tried first and was a second, worse copy of that ordering.
+
+**THE SQL SHIPS WITH THIS** —
+`shared/RUN_ME_fc_adds_a_row_for_the_worker.sql` in the office repository, and
+a worker is `anon`, so there was no way to do this without one. A database
+that has not run it answers an EMPTY LIST on every read, so the board behaves
+exactly as it did before; a PRESS is refused by name and the message says
+which file to run, because a swallowed press reads as a broken button rather
+than an unset one.
+
+`tests/the_fc_adds_a_row_for_the_worker.cjs` is 58 checks and **34 fail on
+the previous build**, the headline one in the office's own terms. Its
+`safeAsync` is there because `safe` around a dynamic `import` is not safe at
+all — the callback hands back a promise, so the throw lands on the `await`
+outside it and **took the harness down** on the previous code, where
+`extraTasks.js` does not exist. Same trap the file beside it warns about, met
+again.
+
+#### AND THE CHEMICAL COMES OFF THE SCHEDULE, upcoming rounds included
+
+The office, over the panel they had just been given: *"add plot过后的chemical
+从schedule拿 例如N16 15号做好transplant 要做pxd 但schedule里面没有 你就去
+schedule里面看接下来被安排的round有什么然后pull进来这个drop down"*.
+
+**IT WAS THE PLANNED ROWS AND NOTHING ELSE, WHICH ANSWERS WITH NOTHING IN
+EXACTLY THE CASE THE PANEL EXISTS FOR.** `mergeWeekTasks` can only name a
+chemical where a plot is TICKED, because the chemical rides on the row — so
+the round a conductor is standing in, which by construction is a round the
+office put nobody on, offered him no chemical at all and the row went in
+carrying none. Honest, and the weaker answer: on P & D the chemical is the
+one field that tells two sprays of one plot apart.
+
+**THE CONFIG NAMED IT THE WHOLE TIME, and that is the deeper half of the
+fix.** `pdConfig.W3.P` is the office saying *round 3's P spray is Antracol*
+whether or not anybody is on it, and `weekTasks` never looks at it except
+through a tick. `roundChemicals` in `schedule.js` is that read —
+**spelled by the SAME expressions `weekTasks` uses**, so an added row and a
+planned one cannot come out differently and still pair when the record
+reaches the office. Change one, change the other; the test drives both over
+one payload rather than restating either.
+
+**`chemicalsForAdd` in `extraTasks.js` is the walk** — this round, then the
+rounds AFTER it, and never a round before it — and at each one
+the office's own ticked ROWS first (a conductor adding a thirteenth plot to a
+round of twelve is adding it to THAT round, combinations included), then the
+round's configured names.
+
+Five things in it, and three are rules this file already has:
+
+- **AN EARLIER ROUND IS NEVER OFFERED.** It was offered last for a day and
+  the office took it off: *"我现在加的是第二个星期的 不应该出现cyper"*. A
+  round that has gone by is not this week's spray; with nothing in this
+  round or after it, the dropdown offers no chemical.
+- **THE ROUND RIDES ON THE OPTION, NEVER IN THE STRING.** The stored chemical
+  is the office's own spelling and nothing else; `week` sits beside it so the
+  panel can SAY which round an option came from, which it has to the moment
+  they can come from more than one. A chemical spelled *"Antracol … Round 4"*
+  is a spelling the office never wrote.
+- **IT IS NARROWED TO THE SHEET'S NURSERY**, the way the plot list is. On All
+  nurseries `schedule` holds a row per nursery, and offering BNN's spray for
+  a UNN 1 plot is a chemical the office never named for that plot's round.
+- **A LONE CHEMICAL WAS SHOWN AND NOT STORED**, which was a plain fault found
+  while doing this: with exactly one option the panel drew it as text, left
+  `addChem` empty and sent `chemical: null` — so the commonest case of all
+  wrote a row with the office's own answer missing from it. `chemPick` is the
+  one place the panel decides, and a pick no longer on offer counts as no
+  pick rather than as itself.
+- **A PLAIN STRING IS STILL READ.** The options are objects now; a caller
+  from before behaves exactly as it did.
+
+**WHAT IT COSTS, named rather than buried: an added row can carry a LATER
+round's chemical.** It is filed in the week the conductor is standing in,
+because that is when the work has to be done, so the office may see a week-3
+row spelled with round 4's spray. That is their own instruction, and the
+alternative — moving the row to round 4 — is a row the worker cannot reach
+today, which is the whole thing this was built to fix.
+
+**Nothing to run in the database.** `chemical` has been a column of
+`nops_maint_extra_tasks` since it was created; the whole of this is on the
+phone. Section 15 of the test is 21 checks and **7 fail on the previous
+build**, the first in the office's own shape: *a round the office configured
+and put NOBODY on still offers its chemical*.
+
+## A PHOTO THAT WILL NOT UPLOAD IS NEVER DROPPED IN SILENCE
+
+The office, over the Work Records list: *"FC 说自己每个plot都有拍照 但是现在有
+一部分HQ看不到 FC说拿不到照片因为是用system拍的"*. Their screen read **No
+photo** in red down a column of plots the conductor had photographed — and
+the pictures were taken with the APP CAMERA, so there is no copy in his
+gallery to go back to.
+
+**`uploadMaintPhotos` SWALLOWED EVERY FAILURE INTO A `console.warn` AND
+HANDED BACK THE URLS IT HAD.** The record then saved, the conductor was told
+it saved, and the picture was gone — on a phone, in a nursery, where a
+200 KB upload failing is the ordinary weather. Its own comment argued for it
+(*"a Field Conductor should not be made to key the job again because the
+signal dropped on a picture"*) and the first half of that is right; what it
+got wrong is that **a dropped line is a reason to WAIT, not a reason to
+throw the picture away**.
+
+**THE SPLIT IS THE ONE EVERY OTHER WRITE HERE MAKES**, and the machinery was
+already underneath it: the queued job carries the data URLs, so raising
+hands the whole record to the outbox and the picture goes up on the next
+sweep.
+
+| | |
+|---|---|
+| the LINE (`looksOffline`) | **raise.** `submitRecord` queues the record WITH its pictures and nothing is lost. |
+| a REFUSAL — a policy, a type, a size | the work still saves (a morning must not be lost over a picture) and the COUNT comes back, so the screen says it. |
+
+Four things in it:
+
+- **A BUCKET THAT ANSWERS NO URL AND NO ERROR IS COUNTED**, not ignored.
+  Without that the record saves pointing at nothing and nobody is told —
+  which is the fault, one branch along.
+- **THE MESSAGE REPLACES THE SAVED LINE rather than following it.** One
+  toast replaces another on this screen, so said after it, *saved* would be
+  the last thing left standing and the photo is the part that did not
+  happen. It still says the record is saved, because it is.
+- **BOTH SAVE HANDLERS** — the sheet and the form — read it back. One of two
+  is the thinner copy this file is full of.
+- **The worker portal already said its half** (`photosDropped`, for a
+  refused TICKET) and is untouched. Its per-picture loop is the same
+  best-effort shape and is the next one to carry this, the day the office
+  reports it from a worker phone.
+
+**WHAT IT DOES NOT DO IS TELL YOU WHICH ONE HAPPENED TO THE PICTURES THAT
+ARE ALREADY MISSING**, and that is not knowable from here — this environment
+cannot reach Supabase. `shared/CHECK_why_a_maintenance_photo_is_missing.sql`
+in the office repository is what answers it off the data: whether the
+`documents` bucket is public at all, which records carry no link, which
+links name a file that is NOT in the bucket, and — the good news case — any
+file sitting in the bucket that no record names, which is a picture that can
+still be put back.
+
+`tests/a_photo_that_will_not_upload_is_said.cjs` is 25 checks and **16 fail
+on the previous build**, the headline one being *sendRecord does not save the
+row either → got 1*: on the previous code a dropped line wrote the record
+with no photo. It **lifts `uploadMaintPhotos` and `sendRecord` out of the
+shipped file** rather than importing them — `data.js` reaches
+`supabaseClient.js`, which reads `import.meta.env` and is undefined outside
+Vite — and reads every answer through `URLS`/`REF`/`PREF`, because the
+previous code hands back a bare ARRAY and `r.urls.length` **took the harness
+down** on it with every check underneath unasked. Same trap, again.
+
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
 It is what `isKnownRole` asks, and `isGeneralWorker` reads that to decide
@@ -878,30 +1121,33 @@ mine first.
 - **Overlap was already refused** by the unique (consent_id, barcode) and
   the realtime feed; the refusal now NAMES the place that has the seal
   (`scan.duplicateAt`), scanned or keyed alike.
-- **Issue DO is the sync.** The office: a scan is kept on the phone, and
-  pressing Issue DO sends that DO's seals up; from then on they cannot be
-  reset. With no line they stay on the phone, still unresettable, and go up
-  by themselves when the line returns; a record leaves the phone only once
-  the server has taken it. So `saveScanRecord` queues every scan
-  `committed: false`, `flushScanRecords` SKIPs those (`SKIP` in
-  `outbox.js`), `onDoSaved` marks the DO's seals committed (`commitScans`)
-  and flushes, and the app-wide tick and the `online` event send the
-  committed ones. A job with no `committed` field is an older build's and
-  is sent.
-- **Reset clears only scans with no DO yet** (`resetUnsynced`): the
-  uncommitted queued scans of this order leave the outbox and come off the
-  phone. Nothing on the server is deleted and no line is needed.
-  `fcportal_reset_scans` is no longer called. The open order shows how many
-  can still be reset and how many are on an issued DO waiting for a line
-  (`scanQueueCounts`).
+- **A scan goes up the moment it is taken, when there is a line.** It was
+  held on the phone until Issue DO, so the office seal log could only go
+  green once a DO existed; the office then asked: *"如果有网线，就直接。没有就等
+  有的时候就同步"*. `saveScanRecord` queues every scan and the scan screen
+  flushes straight after (`navigator.onLine ? flushScanRecords()`); with no
+  line it waits for the app-wide tick or the `online` event. A job an older
+  build queued with `committed: false` is sent too. Issue DO still marks its
+  seals committed (`commitScans`), which keeps them out of a reset.
+- **Reset clears this phone's scans with no DO yet, on both sides**
+  (`resetMyScans`): the queued ones leave the outbox (`resetUnsynced`, no
+  line needed), and the uploaded ones are deleted by `fcportal_reset_scans`
+  (`resetScansOnServer`, this point only, never a row with a `do_number`),
+  then a broadcast tells the other phones. With no line it clears what is
+  queued and says how many are already in the cloud. It refuses the server
+  half while a DO of this order is still in the DO queue, because the
+  server would read those seals as free.
+- **Sync re-reads EVERY order this phone holds seals for**, not only the
+  open one, so a scan record deleted in Supabase leaves the front page
+  without each order being opened.
 - **The table is the answer for anything synced**: on every read of the
   order, a seal the table has not got and the outbox is not holding comes
   off the phone, whichever point it names (`reconcileWithServer`, the
   outbox read BEFORE the table). That is a seal refused on upload, reset
   elsewhere, or deleted in Supabase.
-- **What it costs**: two phones see each other's seals only after each
-  has issued its DO, so the no-overlap guard and the order-quantity cap across
-  points hold only for synced scans. The database still refuses the
+- **With a line, two phones see each other's seals within seconds**
+  (realtime), so the no-overlap guard and the cap across points hold. A
+  phone with no line sees the other's only once both have uploaded. The database still refuses the
   overlap (unique consent_id, barcode) and the overflow
   (`fcportal_scan_cap`) on upload, and the refused seal then comes off the
   phone with a message.
@@ -1037,3 +1283,28 @@ night leaves. **The layout follows the count** (`SECTION_COUNT`,
 an even number makes equal boxes, so a fourth section turns the board into
 four equal boxes by changing that one number.
 `tests/fc_verifies_the_mata_malam_night.cjs`.
+
+## A track that dropped rough fixes picks up again
+
+*"why the route still record like this even tho the phone screen doesnt
+off"*: 108 m over 3 fixes, one straight line across a walked plot. The
+screen was on and fixes were arriving; `addFix` in
+`modules/maintenance/track/track.js` was throwing them away. A step over
+120 m from the last KEPT point was a "jump", so after a run of fixes too
+rough to keep (worse than ±60 m) the walker was more than 120 m on and every
+later fix was a jump too: the last kept point never moved again, for the
+rest of the walk. The allowance now grows with the time since the last kept
+point at a brisk walk (`maxStepAfter`, 3 m/s, never under 120 m), so a wild
+fix seconds after a good one is still dropped and a walker who kept walking
+is not. Both recorders (the worker row and the FC track map) use it. A
+resume after a pause now draws straight across the paused minutes rather
+than freezing. `tests/a_track_keeps_growing_after_dropped_fixes.cjs`.
+
+**And a watch that goes quiet with the screen on is restarted.** *"i want
+all record like this. dont become 1 straight line"*. A `watchPosition` can
+stop answering while the page is on screen (after coming back from another
+app, notably on iOS Safari) and nothing reports it. `src/lib/keepWatching.js`
+re-arms it when the page comes back into view and when no position has
+arrived for 20 s with the page visible; both recorders go through it, and
+`tests/a_quiet_gps_watch_is_restarted.cjs` forbids a bare `watchPosition` in
+either. What no web page can do is get positions while it is NOT on screen.

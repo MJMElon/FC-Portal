@@ -351,6 +351,54 @@ export function weekTasks(payload, week) {
   return out;
 }
 
+/**
+ * The chemicals the office has NAMED for one job in one round, read off the
+ * CONFIG rather than off the plots they ticked.
+ *
+ * weekTasks() can only name a chemical where a plot is TICKED, because the
+ * chemical rides on the row — so a round the office has configured and put
+ * nobody on at all answers with nothing, and that is exactly the round a
+ * conductor adding a plot is standing in. The config names it regardless:
+ * pdConfig.W3.P is *"round 3's P spray is Antracol"* whether or not anybody
+ * is on it, and reading that is what the office asked for in their own words
+ * — *"你就去schedule里面看接下来被安排的round有什么然后pull进来这个drop down"*.
+ *
+ * EACH COLUMN OF A MANURING OR INTER-ROW ROUND STANDS ALONE. The ticked rows
+ * carry COMBINATIONS, because a plot on two columns reads "A + B"; that is
+ * the office's own answer for the plots they keyed and is offered first (see
+ * chemicalsForAdd in extraTasks.js). A round nobody is on has no combination
+ * to copy, so what is left is the columns themselves.
+ *
+ * The strings are built by the SAME expressions weekTasks uses, so an added
+ * row cannot be spelled differently from a planned one and the two still
+ * pair when the record reaches the office. Change one, change the other.
+ *
+ * Weeding sprays nothing, so it is never in this list.
+ */
+export function roundChemicals(payload, week, jobKey) {
+  const s = payload || {};
+  const ri = week - 1;
+  const out = [];
+  const add = (c) => {
+    const v = String(c || '').trim();
+    if (v && out.indexOf(v) === -1) out.push(v);
+  };
+  if (jobKey === 'pd') {
+    const cfg = (s.pdConfig || {})[`W${week}`];
+    ['P', 'D'].forEach((side) => add(pdChemical(cfg, side)));
+  } else if (jobKey === 'manuring') {
+    ((s.manuringConfig || [])[ri] || []).forEach((c) => add(dose(c && c.name, c && c.dose, c && c.unit)));
+  } else if (jobKey === 'interrow') {
+    ((s.interrowConfig || [])[ri] || []).forEach((c) => {
+      if (!c) return;
+      add([dose(c.chem, c.chem_dose, c.chem_unit),
+           dose(c.activator || 'Activator', c.activator_dose, c.activator_unit)]
+        .filter(Boolean).join(' + '));
+    });
+  }
+  return out;
+}
+
 /** B2 before B10, the way the nursery says them. */
 function plotCmp(a, b) {
   const na = parseInt(String(a).replace(/\D/g, ''), 10);

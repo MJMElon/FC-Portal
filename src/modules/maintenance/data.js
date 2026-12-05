@@ -4,8 +4,8 @@
 import { dataUrlToBlob } from '../../lib/image.js';
 import { PERMANENT, flushOutbox, isOnline, listJobs, looksOffline, queueJob } from '../../lib/outbox.js';
 import {
-  cacheBatches, cacheCapacity, cacheData, cacheSchedules, cacheWorkers,
-  cachedBatches, cachedCapacity, cachedData, cachedSchedules, cachedWorkers,
+  cacheBatches, cacheCapacity, cacheData, cacheExtraTasks, cacheSchedules, cacheWorkers,
+  cachedBatches, cachedCapacity, cachedData, cachedExtraTasks, cachedSchedules, cachedWorkers,
 } from './offline.js';
 import { fetchAllRows, supabase } from '../../lib/supabase.js';
 import { sortRecords, workTypeByKey } from './helpers.js';
@@ -99,7 +99,7 @@ const REC_COLS = REC_CORE
                + ', worked_by, verified_by, verified_at'
                + ', rejected_at, rejected_by, reject_reason'
                + ', gps_lat, gps_lng, gps_accuracy, gps_points, gps_distance_m'
-               + ', gps_started_at, gps_ended_at';
+               + ', gps_started_at, gps_ended_at, gps_active_s';
 
 /* How far back the phone carries. A COUNT of rows is the wrong unit: it is
    five days in a busy month and two months in a quiet one, and nobody can
@@ -186,7 +186,7 @@ export async function loadTrack(id) {
     const { data, error } = await supabase
       .from('nops_maint_field_records')
       .select('gps_track, gps_points, gps_distance_m, gps_lat, gps_lng, '
-            + 'gps_started_at, gps_ended_at')
+            + 'gps_started_at, gps_ended_at, gps_active_s')
       .eq('id', id)
       .maybeSingle();
     if (error || !data || !data.gps_track) return null;
@@ -198,6 +198,7 @@ export async function loadTrack(id) {
       lng:        data.gps_lng,
       started_at: data.gps_started_at,
       ended_at:   data.gps_ended_at,
+      active_s:   data.gps_active_s,
     };
   } catch (e) {
     return null;
@@ -212,27 +213,52 @@ export async function loadTrack(id) {
  * rather than a column in the database: these are files, and the database has
  * a disk to protect.
  *
- * Best effort per photo. One that will not upload is left out rather than
- * losing the record it belongs to — a Field Conductor should not be made to
- * key the job again because the signal dropped on a picture.
+ * A PICTURE REFUSED BY THE LINE TAKES THE WHOLE JOB BACK INTO THE QUEUE, and
+ * a picture refused by the SERVER is left out and SAID.
+ *
+ * It used to swallow both into a console.warn and hand back the urls it had.
+ * The record then saved, the conductor was told it saved, and the picture was
+ * gone — **and these are taken with the app camera, so there is no copy in
+ * the phone gallery to go back to.** The office met it from the other end:
+ * a Field Conductor who photographed every plot, and a Work Records list
+ * reading "No photo" on a part of them.
+ *
+ * The split is the one every other write here makes. A dropped connection is
+ * a reason to WAIT: the queued job carries the data URLs, so raising hands
+ * the whole record to the outbox and the picture goes up with it on the next
+ * sweep. A refusal — a policy, a type, a size — is an answer no retry will
+ * change, so the work still goes in (a morning must not be lost over a
+ * picture) and the count comes back for somebody to be told.
  */
 export async function uploadMaintPhotos(dataUrls, { plot, workTypeKey, date }) {
   const urls = [];
+  let refused = 0;
   for (let i = 0; i < (dataUrls || []).length; i++) {
+    const safe = (s) => String(s || '').replace(/[^0-9A-Za-z_-]+/g, '_');
+    const path = `maint_photos/${safe(date)}/${safe(plot)}_${safe(workTypeKey)}_${Date.now()}_${i}.jpg`;
     try {
-      const safe = (s) => String(s || '').replace(/[^0-9A-Za-z_-]+/g, '_');
-      const path = `maint_photos/${safe(date)}/${safe(plot)}_${safe(workTypeKey)}_${Date.now()}_${i}.jpg`;
       const { error } = await supabase.storage
         .from('documents')
         .upload(path, dataUrlToBlob(dataUrls[i]), { contentType: 'image/jpeg', upsert: true });
-      if (error) { console.warn('[maintenance] photo upload failed:', error.message); continue; }
+      if (error) {
+        if (looksOffline(error)) throw error;          // the line: wait, do not drop it
+        console.warn('[maintenance] photo refused:', error.message);
+        refused++;
+        continue;
+      }
       const { data } = supabase.storage.from('documents').getPublicUrl(path);
+      /* No public url and no error is the bucket answering something this
+         code cannot use. Counted rather than ignored, or the record saves
+         pointing at nothing and nobody is told. */
       if (data && data.publicUrl) urls.push(data.publicUrl);
+      else refused++;
     } catch (e) {
-      console.warn('[maintenance] photo upload failed:', e);
+      if (looksOffline(e)) throw e;
+      console.warn('[maintenance] photo refused:', e);
+      refused++;
     }
   }
-  return urls;
+  return { urls, refused };
 }
 
 /**
@@ -308,7 +334,8 @@ export const MAINT_JOB = 'maint_record';
  * if the attempt failed for a reason a retry could fix. Either way the Field
  * Conductor gets an answer immediately and never loses the work.
  *
- * Returns { queued } so the screen can say which happened.
+ * Returns { queued, photosRefused } so the screen can say which happened —
+ * and, where the server would not take a picture, that it did not.
  */
 export async function submitRecord(args) {
   if (!isOnline()) {
@@ -316,8 +343,8 @@ export async function submitRecord(args) {
     return { queued: true };
   }
   try {
-    await sendRecord(args);
-    return { queued: false };
+    const r = await sendRecord(args);
+    return { queued: false, photosRefused: (r && r.photosRefused) || 0 };
   } catch (e) {
     if (e && e.message === BATCH_SETUP_NEEDED) throw e;   // saved; only columns missing
     if (looksOffline(e)) {
@@ -331,15 +358,20 @@ export async function submitRecord(args) {
 /**
  * Everything a queued record needs doing, in order: the photos up to storage,
  * then the row. Used by submitRecord and, later, by the flush.
+ *
+ * Answers how many pictures the server would not take, so the screen can say
+ * it. A dropped line does not come back here at all — the uploader raises and
+ * the whole job waits in the queue with its pictures.
  */
 export async function sendRecord(args) {
   const { photos, ...rest } = args || {};
   const already  = (photos || []).filter((u) => u && !String(u).startsWith('data:'));
   const fresh    = (photos || []).filter((u) => u && String(u).startsWith('data:'));
-  const uploaded = fresh.length
+  const up = fresh.length
     ? await uploadMaintPhotos(fresh, { plot: rest.plot && rest.plot.plot_name, workTypeKey: rest.workTypeKey, date: rest.date })
-    : [];
-  await saveRecord({ ...rest, photoUrls: [...already, ...uploaded] });
+    : { urls: [], refused: 0 };
+  await saveRecord({ ...rest, photoUrls: [...already, ...up.urls] });
+  return { photosRefused: up.refused };
 }
 
 /** Send everything the queue is holding. */
@@ -417,6 +449,7 @@ export async function saveRecord({ id, plot, workTypeKey, date, qty, chemical, r
     if (gps.distance_m != null) extra.gps_distance_m = gps.distance_m;
     if (gps.started_at)         extra.gps_started_at = gps.started_at;
     if (gps.ended_at)           extra.gps_ended_at   = gps.ended_at;
+    if (gps.active_s != null)   extra.gps_active_s   = gps.active_s;
   }
 
   const run = (payload) => (id
@@ -536,6 +569,112 @@ export async function loadSchedules(nurseryKeys, monthLabel) {
   const rows = applicableSchedules(data || [], monthLabel);
   cacheSchedules(monthLabel, rows);
   return rows;
+}
+
+/**
+ * The rows a Field Conductor added to a month the office never planned.
+ *
+ * The office: *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工人
+ * 才开始做就有track record了"*. A plot the office could not name on the 1st
+ * has no row on the 15th, and the worker's list IS the plan — so the TRACK,
+ * which is the whole of the ask, was unreachable for such a job.
+ *
+ * NOT written into nops_maint_state. The office's Work Maintenance page
+ * writes that payload WHOLE on every Save Schedule, so a row a phone put
+ * inside it is one the next office save drops silently, possibly while
+ * somebody is standing in the plot. These live beside the plan
+ * (shared/RUN_ME_fc_adds_a_row_for_the_worker.sql in the office repository)
+ * and are merged on the phone by extraTasks.js, which is the same shape the
+ * replant chips already use.
+ *
+ * A DATABASE THAT HAS NOT RUN THE SQL ANSWERS [], never an error. The board
+ * copes with an empty plan, so it copes with no extra rows, and the whole of
+ * the module behaves exactly as it did before this existed.
+ */
+export async function loadExtraTasks(nurseryKeys, monthLabel) {
+  const keys = (nurseryKeys || []).filter(Boolean);
+  if (!keys.length) return [];
+
+  /* Cached for the same reason the plan is: this IS part of the list of
+     work, and a conductor who added a row yesterday must see it in the plot
+     today whether or not there is a bar of signal. */
+  const fallback = () => (cachedExtraTasks(monthLabel) || { rows: [] }).rows;
+  if (!isOnline()) return fallback();
+
+  const { data, error } = await supabase
+    .from('nops_maint_extra_tasks')
+    .select('id, nursery, month, week_no, work_type, plot_name, chemical, added_by, added_at')
+    .in('nursery', keys)
+    .eq('month', monthLabel || '')
+    .is('removed_at', null);
+  if (error) {
+    if (looksOffline(error)) return fallback();
+    if (isMissingTable(error) || isMissingColumn(error)) return [];
+    throw error;
+  }
+  const rows = data || [];
+  cacheExtraTasks(monthLabel, rows);
+  return rows;
+}
+
+/**
+ * Add one row to a month, for the whole nursery.
+ *
+ * The office answered that half themselves — *"整个 nursery(跟现在一样)"* —
+ * so an added row is exactly the shape every planned row has: a job, a plot
+ * and a week, and whoever is on the sheet that week may tick it. It is NOT
+ * assigned to a person.
+ *
+ * `chemical` is the office's own, taken off the rows they already planned for
+ * that job and week, and never typed: a chemical keyed by hand is a second
+ * spelling of one the office already named, and the two would not pair when
+ * the record reaches the office. Where they planned nothing for the week
+ * there is nothing to take and the row carries none, which is honest and is
+ * what a weeding row has always looked like.
+ *
+ * SETUP_NEEDED rather than a raw PostgREST error, so the screen can name the
+ * file to run. The read above answers [] on the same database — a missing
+ * table must not take the board down, and it must not swallow a press.
+ */
+export async function addExtraTask({ nursery, month, week, workTypeKey, plot, chemical, by }) {
+  const { data, error } = await supabase
+    .from('nops_maint_extra_tasks')
+    .insert({
+      nursery,
+      month,
+      week_no: week,
+      work_type: workTypeKey,
+      plot_name: plot,
+      chemical: chemical || null,
+      added_by: by || null,
+    })
+    .select('id, nursery, month, week_no, work_type, plot_name, chemical, added_by, added_at')
+    .single();
+  if (error) {
+    if (isMissingTable(error) || isMissingColumn(error)) throw new Error(SETUP_NEEDED);
+    throw error;
+  }
+  return data;
+}
+
+/**
+ * Take an added row off again — a RECORD and never a delete.
+ *
+ * Same choice the rejected signup and the admin-closed plot made: a
+ * conductor who added the wrong plot must not need the Supabase dashboard to
+ * put it right, and a row somebody added is a thing somebody did. The unique
+ * index is PARTIAL on removed_at, so the same plot can be added again
+ * afterwards.
+ */
+export async function removeExtraTask(id, by) {
+  const { error } = await supabase
+    .from('nops_maint_extra_tasks')
+    .update({ removed_by: by || null, removed_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) {
+    if (isMissingTable(error) || isMissingColumn(error)) throw new Error(SETUP_NEEDED);
+    throw error;
+  }
 }
 
 /**

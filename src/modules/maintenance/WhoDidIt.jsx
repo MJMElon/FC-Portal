@@ -7,8 +7,12 @@
  * home. The conductor keys the job and ticks whose it was, and the record
  * says Ali did the work while still remembering the conductor wrote it down.
  *
- * Left untouched, nothing is claimed and the record reads as the conductor's
- * own — which is right, because sometimes he did do it himself.
+ * AT LEAST ONE NAME IS REQUIRED where a roster is offered. Left blank, the
+ * record was credited to the conductor who keyed it, and the conductor is
+ * not on the worker register, so that share of the plot was paid to nobody
+ * (Handan, Nov 2026). needsWhoDidIt is the one test, asked by both forms
+ * at the button AND inside the save. A form with no roster (no register
+ * read, or a worker recording their own morning) is not asked.
  *
  * Names come from the payroll register, the same roster the Worker Portal
  * signs people in against, so a name ticked here and a name a worker records
@@ -16,6 +20,11 @@
  */
 
 import Icon from '../../components/Icon.jsx';
+
+/** True when a roster is offered and nobody on it has been ticked. */
+export function needsWhoDidIt(workers, value) {
+  return !!(workers && workers.length) && !(value && value.length);
+}
 
 export default function WhoDidIt({ workers, value, onChange, t }) {
   if (!workers || !workers.length) return null;
@@ -32,6 +41,11 @@ export default function WhoDidIt({ workers, value, onChange, t }) {
       <div className="text-[11px] font-semibold text-slate-400 mb-2 leading-snug">
         {picked.length ? t('mt.whoDidItPicked', { n: picked.length }) : t('mt.whoDidItHint')}
       </div>
+      {!picked.length && (
+        <div className="text-[11px] font-black text-rose-600 mb-2" data-who-required>
+          {t('mt.whoDidItRequired')}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5">
         {workers.map((w) => {

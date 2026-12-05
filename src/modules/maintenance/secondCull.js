@@ -21,6 +21,32 @@ export const SECOND_CULL_CATEGORY = 'Request Drone Terbang (2nd cull)';
 export const SECOND_CULL_PRIORITY = 'normal';
 export const SECOND_CULL_NURSERIES = ['BNN', 'UNN1', 'UNN2'];
 
+// The card is not shown before this day of the month (the office: every
+// month it appears on the 7th). Before it, the month list is not drawn and
+// nothing is read; the list and the rule for which batches are due are
+// unchanged.
+export const SECOND_CULL_SHOW_FROM_DAY = 7;
+
+/** Whether the 2nd cull cases open on `date`. Local time. `day` is the
+ *  office setting (Seedling Stock System Settings, 2nd Cull Setting); a
+ *  missing or unusable one is the 7th. */
+export function secondCullShownOn(date = new Date(), day = SECOND_CULL_SHOW_FROM_DAY) {
+  const d = Number(day);
+  return date.getDate() >= (Number.isInteger(d) && d >= 1 && d <= 28 ? d : SECOND_CULL_SHOW_FROM_DAY);
+}
+
+/** The day of the month the office set, read from nops_maint_config key
+ *  second_cull_case_day. Nothing saved, or a read that fails, is the 7th. */
+export async function readSecondCullDay(supabase) {
+  try {
+    const { data, error } = await supabase.from('nops_maint_config')
+      .select('num_value').eq('key', 'second_cull_case_day').maybeSingle();
+    const d = Number(data && data.num_value);
+    if (!error && Number.isInteger(d) && d >= 1 && d <= 28) return d;
+  } catch (e) { /* the 7th */ }
+  return SECOND_CULL_SHOW_FROM_DAY;
+}
+
 // Places that appear in the transplant ledger but are not a nursery plot, and
 // are not part of the 2nd cull. Premium Care is one of them. Skipped outright,
 // so they are not listed even as "not placed".
@@ -133,4 +159,20 @@ export function doneByNursery(rows) {
   const out = {};
   for (const r of rows || []) out[r.nursery] = r;
   return out;
+}
+
+/* THE NURSERY CASE, as the office Batch Record page writes it -- the two
+   must agree, because whichever page opens the case first is the one that
+   stands. Plots in order, each with its batches; empty when nothing is due. */
+export function nurseryCaseText(month, nursery, list) {
+  const byPlot = plotsOf(list);
+  if (!byPlot.length) return { plots: '', body: '' };
+  const [y, m] = month.split('-').map(Number);
+  const label = new Date(y, m - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+  const lines = byPlot.map((p) => `${p.plot}: batch ${p.batches.slice().sort((a, b) => batchNumber(a) - batchNumber(b)).join(', ')}`);
+  return {
+    plots: byPlot.map((p) => p.plot).join(', '),
+    body: `2nd cull (Pusing Polibeg) due in ${label}, ${nursery}\n\n${lines.join('\n')}`
+      + '\n\nResolve this case when the 2nd cull of every plot above is done.',
+  };
 }

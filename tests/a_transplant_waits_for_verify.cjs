@@ -66,6 +66,9 @@ vm.runInContext([
   grab('function ', 'logDate'),
   parts.loadSig || 'async function loadTransplantSignoffs(){return null;}',
   parts.sigs || '', parts.signed || 'function transplantRowSigned(){return true;}',
+  /* The office flow-date rule (Settings), lifted; its read is stubbed. */
+  (SRC.indexOf('const TF_FROM_DAY') >= 0 ? SRC.slice(SRC.indexOf('const TF_FROM_DAY'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
+  'async function loadFlowRule() { if (globalThis.__rule) return globalThis.__rule; const d = new Date().toLocaleDateString("en-CA"); const [y, m] = d.slice(0, 7).split("-").map(Number); const nx = (m === 12 ? y + 1 : y) + "-" + String(m === 12 ? 1 : m + 1).padStart(2, "0"); const wide = { from: "2026-08-25", to: "2999-12-31" }; return { fromDay: 26, toDay: 25, months: { [d.slice(0, 7)]: wide, [nx]: wide } }; }',
   grab('export async function ', 'loadTransplantingSince'),
   ';globalThis.__f = loadTransplantingSince;',
 ].join('\n'), ctx);
@@ -97,6 +100,26 @@ const plots = (rows) => rows.map((p) => p.plot + ':' + p.qty).sort();
   console.log('\n-- 5 - A SIGN-OFF LIST THAT CANNOT BE READ GATES NOTHING --');
   STAGES = []; ROWV = []; REFUSE = true;
   is(plots(await load(MINE)), ['B11:3303', 'B2:3164', 'B3:900'], 'refused read: everything shows, as before the gate');
+
+  console.log('\n-- 6 - ONE WINDOW A MONTH, AND THE BOARD IS THE CURRENT ONE --');
+  // "每个月就每个月的 不要一直用8月 ... from last month xx to this month date xx"
+  is(vm.runInContext('typeof tfCurrent', ctx), 'function', 'the shipped reader carries the window rule');
+  // The window set on the month today is in (and the month after, so the date this runs on does not matter).
+  const today = new Date().toLocaleDateString('en-CA').slice(0, 7);
+  const [ty, tm] = today.split('-').map(Number);
+  const nextYm = (tm === 12 ? ty + 1 : ty) + '-' + String(tm === 12 ? 1 : tm + 1).padStart(2, '0');
+  const oct = { from: '2026-10-03', to: '2026-10-20' };
+  ctx.__rule = { fromDay: 26, toDay: 25, months: { [today]: oct, [nextYm]: oct } };
+  is(plots(await load(MINE)), ['B11:3168', 'B3:900'], 'the window 3 Oct to 20 Oct: B2 (2 Oct) and B11 271 (24 Oct) stay off');
+  is(vm.runInContext("[tfWindow({ fromDay: 26, toDay: 25, months: {} }, '2026-11'), tfWindow({ fromDay: 26, toDay: 25, months: {} }, '2027-01')]", ctx),
+     [{ from: '2026-10-26', to: '2026-11-25' }, { from: '2026-12-26', to: '2027-01-25' }],
+     'a month with nothing saved is the 26th of last month to the 25th');
+  is(vm.runInContext("[tfCurrent({ fromDay: 26, toDay: 25, months: {} }, '2026-11-30').ym, tfCurrent({ fromDay: 26, toDay: 25, months: {} }, '2026-11-20').ym]", ctx),
+     ['2026-11', '2026-11'], 'the board is the calendar month: 30 Nov and 20 Nov are both November (U21, 20 Nov)');
+  is(vm.runInContext("[tfParse(''), tfParse(JSON.stringify({all:'2026-08-25'}))]", ctx),
+     [{ fromDay: 26, toDay: 25, months: {} }, { fromDay: 26, toDay: 25, months: {} }],
+     'nothing saved, or the earlier one-date row, is the 26th to the 25th');
+  ctx.__rule = null;
 
   console.log(failed ? '\nFAILED (' + failed + ')' : '\nall green');
   process.exit(failed ? 1 : 0);

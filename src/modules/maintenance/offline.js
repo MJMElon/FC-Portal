@@ -99,6 +99,26 @@ export function cacheSchedules(monthLabel, rows) {
   write({ ...now, months });
 }
 
+/* The rows a Field Conductor added to a month that the office never planned.
+   Kept for the same reason the plan is: they ARE part of the list of work,
+   and a conductor paging back to a week while standing in a plot with no
+   signal must see what he added rather than a shorter list than yesterday.
+   Filed under the month, which is the unit the board asks for. */
+export function cacheExtraTasks(monthLabel, rows) {
+  const now = read() || {};
+  const extras = now.extras || {};
+  extras[monthLabel || ''] = { at: Date.now(), rows: rows || [] };
+  write({ ...now, extras });
+}
+
+/** One month's added rows from the last good read, or null. */
+export function cachedExtraTasks(monthLabel) {
+  const raw = read();
+  const hit = raw && raw.extras && raw.extras[monthLabel || ''];
+  if (!hit || !Array.isArray(hit.rows)) return null;
+  return { rows: hit.rows, at: Number(hit.at) || 0 };
+}
+
 /** Keep what is standing in each plot. A Map on the way in and out. */
 export function cacheBatches(map) {
   const now = read() || {};

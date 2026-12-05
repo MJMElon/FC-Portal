@@ -20,14 +20,12 @@
  * it skip the paused minutes would put every later point at a time it was not
  * recorded at, and ended_at would say the job finished before it did.
  *
- * The cost is that the first fix after a long pause can be a long way from the
- * last one before it. That is already handled: a step over MAX_STEP_M is not a
- * step, it is the phone changing its mind, and addFix drops it. So a pause
- * leaves a gap in the line rather than a kilometre of false distance — which
- * is the honest drawing of what happened.
+ * The first fix after a long pause can be a long way from the last one before
+ * it. The line then runs straight between them, and the time walked still
+ * leaves out the pause, so the minutes are not counted as walked.
  */
-import { addFix, trackPayload } from '../modules/maintenance/track/track.js';
-import { park, unpark } from '../modules/maintenance/track/parked.js';
+import { activeSecondsOf, addFix, trackPayload } from '../modules/maintenance/track/track.js';
+import { loadTrack, saveTrack } from '../lib/trackStore.js';
 
 /** Where a track in progress is kept, so locking the phone cannot lose it. */
 export const TRACK_KEY = 'mjm.worker.track';
@@ -52,6 +50,10 @@ export function start(task, at = new Date()) {
     startedAt: at.toISOString(),
     points: [],
     distance: 0,
+    /* Paused minutes are kept apart from the clock, so the time walked is
+       Start to Stop with them taken off — see activeSecondsOf. */
+    pausedMs: 0,
+    pausedAt: null,
     /* Why the last fix was not taken — 'still', 'weak', 'jump'. Shown on the
        row, because a line that has stopped growing with no reason given is
        indistinguishable from an app that has stopped working. */
@@ -59,8 +61,21 @@ export function start(task, at = new Date()) {
   };
 }
 
-export const pause  = (s) => (s && s.status === 'running' ? { ...s, status: 'paused' } : s);
-export const resume = (s) => (s && s.status === 'paused'  ? { ...s, status: 'running', why: null } : s);
+/* `at` is passed in so the paused stretch can be measured. A pause is the
+   worker saying the walk is not walking; the clock stops with it. */
+export const pause = (s, at = new Date()) => (s && s.status === 'running'
+  ? { ...s, status: 'paused', pausedAt: at.toISOString() } : s);
+
+/* The paused stretch is added to pausedMs and the mark is cleared, so the
+   clock picks up from where it stopped. A session parked by an older build
+   has no pausedAt and simply adds nothing. */
+export const resume = (s, at = new Date()) => {
+  if (!s || s.status !== 'paused') return s;
+  const since = s.pausedAt ? Date.parse(s.pausedAt) : null;
+  const add = since ? Math.max(0, at.getTime() - since) : 0;
+  return { ...s, status: 'running', why: null,
+           pausedMs: (Number(s.pausedMs) || 0) + add, pausedAt: null };
+};
 
 /**
  * Offer the session a fix from the phone.
@@ -82,17 +97,23 @@ export function fix(s, { lat, lng, accuracy }, at = new Date()) {
  *
  * A track with no points is not a failure worth blocking a save over: the
  * worker did the job, the phone could not see the sky. The record is written
- * without a track and says so by having none.
+ * without a track and says so by having none. The time walked is kept even
+ * then, so a stop with no fixes still says how long it was on the ground.
  */
-export function payload(s) {
-  if (!s || !s.points.length) return null;
-  return trackPayload({ points: s.points, distance: s.distance, startedAt: s.startedAt });
+export function payload(s, at = new Date()) {
+  if (!s || !s.startedAt) return null;
+  const active_s = activeSecondsOf(s, at.getTime());
+  if (!(s.points || []).length) {
+    return { track: null, points: 0, distance_m: 0, started_at: s.startedAt,
+             ended_at: at.toISOString(), active_s, lat: null, lng: null, accuracy: null };
+  }
+  return trackPayload({ points: s.points, distance: s.distance,
+                        startedAt: s.startedAt, endedAt: at.toISOString(), active_s });
 }
 
-/** Seconds since Start, paused minutes included — see the note at the top. */
+/** Seconds walked since Start, paused minutes left out — see activeSecondsOf. */
 export function elapsed(s, at = new Date()) {
-  if (!s || !s.startedAt) return 0;
-  return Math.max(0, (at.getTime() - Date.parse(s.startedAt)) / 1000);
+  return activeSecondsOf(s, at.getTime());
 }
 
 /* ── Surviving a locked phone ──────────────────────────────────────────────
@@ -106,15 +127,21 @@ export function elapsed(s, at = new Date()) {
  * Every read and write is wrapped — a phone with storage blocked must still be
  * able to walk a track, it just cannot survive being killed. */
 export function save(s) {
-  park(TRACK_KEY, s);
+  // When it was written down. A walk the phone lost while running is paused
+  // from this moment on load, so the minutes the page was gone are not walked.
+  return saveTrack(TRACK_KEY, s && { ...s, savedAt: new Date().toISOString() });
 }
 
-export function load() {
-  const s = unpark(TRACK_KEY,
-    (x) => !!x.id && !!x.startedAt && Array.isArray(x.points));
-  /* Comes back PAUSED however it went away. The phone was not being watched
-     while the page was gone, so the minutes in between have no fixes;
-     resuming silently would draw a straight line across them and call it
-     walked. The worker presses Resume, and the gap is visible. */
-  return s ? { ...s, status: 'paused' } : null;
+export async function load() {
+  const x = await loadTrack(TRACK_KEY);
+  const s = x && !!x.id && !!x.startedAt && Array.isArray(x.points) ? x : null;
+  if (!s) return null;
+  /* A walk that was running when the page went away carries on by itself, as
+     Night Watchman's does. The minutes the page was gone have no fixes, so they
+     are taken off the time walked as a pause, from the last save to now. A walk
+     that was already paused stays paused for the worker to press Resume. */
+  if (s.status === 'running' && s.savedAt) {
+    return resume({ ...s, status: 'paused', pausedAt: s.savedAt }, new Date());
+  }
+  return { ...s, status: 'paused', pausedAt: s.pausedAt || null };
 }

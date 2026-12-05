@@ -13,6 +13,7 @@
 import { WORK_TYPES } from '../modules/maintenance/helpers.js';
 import { mergeWeekTasks, monthLabelOf, weekOfDate } from '../modules/maintenance/schedule.js';
 import { plotKey, replantParent } from '../modules/maintenance/plotBatches.js';
+import { extraForWeek, plannedHas } from '../modules/maintenance/extraTasks.js';
 
 /** A job's identity: the plot AND what is going on it. */
 export const idOf = (t) => `${t.workTypeKey}|${t.plot}|${t.chemical || ''}`;
@@ -96,9 +97,17 @@ export const idOf = (t) => `${t.workTypeKey}|${t.plot}|${t.chemical || ''}`;
  * anybody pressing Save. What the office then sees, until they do press it,
  * is the record named under `_fieldUnpaired` — work that reached them and
  * paired with no planned round. Named, never silent.
+ *
+ * ── A ROW THE FIELD CONDUCTOR ADDED ──
+ *
+ * `extra` is the general form of the same problem, asked for in one line:
+ * *"如果worker那边没有的schedule 我想要FC可以帮忙加 加了以后工人才开始做就有
+ * track record了"*. The replant rule above answers it for one shape of
+ * missing row — a plot the ledger made after the plan was keyed — and
+ * nothing answered it for any other. See `extraTasks.js`.
  */
 export function periodTasks(
-  schedule, week, { plotFilter = null, replantsStanding = null } = {}
+  schedule, week, { plotFilter = null, replantsStanding = null, extra = null } = {}
 ) {
   const byType = mergeWeekTasks(schedule, week);
   const out = [];
@@ -113,6 +122,50 @@ export function periodTasks(
         nursery: task.nursery || null,
         side: task.side || null,
       });
+    });
+  });
+
+  /* ── A ROW THE FIELD CONDUCTOR ADDED ──────────────────────────────────
+     The office could not name the plot when the month was planned, so there
+     is no row to tick and the worker cannot record the morning — and it is
+     the WALK the office is after, which only the person in the plot can
+     record. `extraTasks.js` says the whole of why it is merged here rather
+     than written into the plan.
+
+     Pushed BEFORE the replant loop below on purpose: an added row is an
+     ordinary row of the list, so a replant standing in its ground rides on
+     it exactly as it rides on one the office keyed.
+
+     THE PLAN STILL WINS. `plannedHas` is asked of the rows already in `out`,
+     so the day the office keys the job themselves the conductor's row stands
+     aside rather than drawing a second one beside it — the same rule the
+     replant chips follow, and for the same reason: the same job twice on one
+     list is the job done twice.
+
+     THE BOUNDARY IS ASKED HERE TOO, although `worker_extra_tasks` scopes by
+     plot as well. `worker_submit_maint` refuses a save against a plot
+     outside the boundary and raises 42501, so a row offered outside it is a
+     plot somebody walks and is only then refused for. Two guards, because
+     the cost of the gap is a walk nobody can record.
+
+     WHERE IT LANDS IS THE SORT'S BUSINESS, not this loop's. The whole list
+     is ordered by PLOT and then by work type at the foot of this function,
+     so pushing is enough: an added row ends up exactly where the plan would
+     have put it, among its plot's other jobs. Splicing it in by hand was
+     tried first and was a second, worse copy of that ordering. */
+  extraForWeek(extra, week, plannedHas(out)).forEach((t) => {
+    if (plotFilter && !plotFilter(t.plot)) return;
+    out.push({
+      id: idOf({ workTypeKey: t.workTypeKey, plot: t.plot, chemical: t.chemical }),
+      workTypeKey: t.workTypeKey,
+      plot: t.plot,
+      chemical: t.chemical || '',
+      nursery: t.nursery || null,
+      side: null,
+      /* What the FC Portal's own remove button names. The worker's screen
+         does not read it: a row is a row, and a tag saying where it came
+         from answers a question nobody standing in a plot is asking. */
+      extraId: t.extraId,
     });
   });
 
