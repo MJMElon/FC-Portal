@@ -16,6 +16,8 @@ import {
   TRANSPLANT_SETUP_NEEDED,
 } from '../modules/maintenance/transplantData.js';
 import { doIsMine, doNeedsWorkers, LOADING_WORKERS_FROM, plotsOwingJobs } from '../components/verify/pending.js';
+import { MM_VERIFY_FROM, nightsToVerify } from '../components/verify/watchman.js';
+import { supabase } from './supabase.js';
 
 /* A delivery order whose loading gang was never named, SCOPED to the
    conductor own nurseries the way the transplanting half beside it always
@@ -101,6 +103,44 @@ export async function loadPendingTransplants(permissions) {
   }
 }
 
+/* A MATA MALAM NIGHT the Field Conductor has not verified yet — the row of
+   the Monthly Night Watchman Record, one card a night a location. Scoped to
+   the conductor own nurseries the way Maintenance is (UNN 1 and UNN1 are one
+   nursery through nurseryKey). The verifications are
+   mata_malam_night_checks (shared/RUN_ME_mata_malam_fc_verify.sql in the
+   office repository); a database without that table raises NOTHING, because
+   a card whose Verify can never be saved is a card that never goes away.
+   Fails soft to an empty list, like the two above. */
+export async function loadPendingNights(permissions) {
+  if (!canMaintain(permissions, 'view')) return [];
+  try {
+    const [s, l, c] = await Promise.all([
+      supabase.from('mata_malam_settings').select('settings').eq('id', 1).maybeSingle(),
+      supabase.from('mata_malam_logs')
+        .select('location, point, shift_date, slot, status, worker_name, reason')
+        .gte('shift_date', MM_VERIFY_FROM).limit(20000),
+      supabase.from('mata_malam_night_checks').select('location, shift_date')
+        .gte('shift_date', MM_VERIFY_FROM).limit(20000),
+    ]);
+    if (s.error || l.error || c.error) return [];
+    const allowed = allowedNurseries(permissions, 'maintenance');
+    const mine = allowed === null ? null : new Set(allowed.map(nurseryKey));
+    const checked = new Set((c.data || []).map((r) => nurseryKey(r.location) + '|' + r.shift_date));
+    return nightsToVerify({ settings: (s.data && s.data.settings) || {}, logs: l.data || [], checked, mine });
+  } catch (e) {
+    return [];
+  }
+}
+
+/* The FC presses Verify on one night. Who verified comes off the session on
+   the database side; the name is what the office report prints. A night
+   already verified by somebody else is not an error: it is verified. */
+export async function verifyNight(loc, date, name) {
+  const { error } = await supabase.from('mata_malam_night_checks')
+    .insert({ location: loc, shift_date: date, verified_name: name || null });
+  if (error && error.code !== '23505') throw error;
+}
+
 /* The badge only — FloatingDock's own count, read before anybody has
    opened the window. Fails soft to null (no badge), the same shape
    pendingCases() answers Nelos with, so a read that could not be reached
@@ -108,11 +148,12 @@ export async function loadPendingTransplants(permissions) {
 export async function pendingVerifyCount(permissions) {
   if (!canDo(permissions, 'view') && !canMaintain(permissions, 'view')) return 0;
   try {
-    const [{ dos }, tp] = await Promise.all([
+    const [{ dos }, tp, mm] = await Promise.all([
       loadPendingDOs(permissions),
       loadPendingTransplants(permissions),
+      loadPendingNights(permissions),
     ]);
-    return dos.length + tp.length;
+    return dos.length + tp.length + mm.length;
   } catch (e) {
     return null;
   }

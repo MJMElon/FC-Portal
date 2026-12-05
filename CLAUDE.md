@@ -1269,6 +1269,21 @@ handed to the phone by `worker_portal` and passed in as
 refuses a Mata Malam check-in for an untick
 (`shared/RUN_ME_worker_jobs.sql` in the office repository).
 
+## The FC verifies each Mata Malam night on the Pending Verification board
+
+A third section under Loading Seedlings and Transplanting: one card per
+night per location, drawn like a row of the office Monthly Night Watchman
+Record (the rules are `src/components/verify/watchman.js`, copied from
+`mjm-ai-system/nursery_ops/watchman_report.js`: change one, change the
+other). A night is raised once it is over, from `MM_VERIFY_FROM` on, a night
+nobody checked in included; Verify writes `mata_malam_night_checks`
+(`shared/RUN_ME_mata_malam_fc_verify.sql` in the office repository) and the
+night leaves. **The layout follows the count** (`SECTION_COUNT`,
+`lastSpan`): an odd number of sections puts the last across the full width,
+an even number makes equal boxes, so a fourth section turns the board into
+four equal boxes by changing that one number.
+`tests/fc_verifies_the_mata_malam_night.cjs`.
+
 ## A track that dropped rough fixes picks up again
 
 *"why the route still record like this even tho the phone screen doesnt
