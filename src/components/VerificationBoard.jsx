@@ -9,7 +9,8 @@ import WorkerTickModal from '../modules/do/WorkerTickModal.jsx';
 import { canMaintCorrect } from '../modules/maintenance/functions.js';
 import { todayStr } from '../modules/maintenance/data.js';
 import { monthLabelOf } from '../modules/maintenance/schedule.js';
-import { loadPendingDOs, loadPendingTransplants } from '../lib/verifyCount.js';
+import { loadPendingDOs, loadPendingNights, loadPendingTransplants, verifyNight } from '../lib/verifyCount.js';
+import { clock } from './verify/watchman.js';
 import { clampIndex } from './verify/pending.js';
 
 /* The sheet is most of its own screen and nearly nobody opens it on a given
@@ -44,7 +45,27 @@ const TONE = {
     arrowOff: 'border-emerald-100 text-emerald-200 cursor-default',
     arrowOn:  'border-emerald-300 text-emerald-700 hover:bg-emerald-100 cursor-pointer',
   },
+  indigo: {
+    box:  'border-indigo-200 bg-indigo-50/40',
+    head: 'bg-indigo-50 border-indigo-200',
+    name: 'text-indigo-800',
+    n:    'text-indigo-700',
+    foot: 'border-indigo-100',
+    arrowOff: 'border-indigo-100 text-indigo-200 cursor-default',
+    arrowOn:  'border-indigo-300 text-indigo-700 hover:bg-indigo-100 cursor-pointer',
+  },
 };
+
+/* One check-in time on a night card, the way the office report draws it:
+   a tick, a cross, or the rain mark for a time the guard could not patrol.
+   Written out per state for the same Tailwind reason as TONE. */
+const CHIP = {
+  ok:   'bg-emerald-50 text-emerald-700 border-emerald-200',
+  no:   'bg-rose-50 text-rose-700 border-rose-200',
+  rain: 'bg-amber-50 text-amber-700 border-amber-200',
+  wait: 'bg-slate-50 text-slate-500 border-slate-200',
+};
+const MARK = { ok: '\u2713', no: '\u2715', rain: '\u{1F327}', wait: '\u2026' };
 
 function Arrow({ dir, disabled, onClick, label, tone }) {
   const c = TONE[tone];
@@ -70,6 +91,12 @@ function Arrow({ dir, disabled, onClick, label, tone }) {
 /** One half of the board: a heading and arrows, and one card. The count that
     used to sit beside the title is gone — "how many are left" is answered by
     the stepper under the card (1 / 88), so the title was saying it twice. */
+/* How many sections the board draws. Add one here when a section is
+   added, and the last one stops spanning by itself: an odd count puts the
+   last section across both columns, an even count makes equal boxes. */
+export const SECTION_COUNT = 3;
+export const lastSpan = (n) => (n % 2 === 1 ? 'col-span-2' : '');
+
 function Half({ icon, title, tone, n, i, setI, children, emptyText, prevLabel, nextLabel }) {
   const c = TONE[tone];
   return (
@@ -139,6 +166,10 @@ export default function VerificationBoard({ onCount }) {
   const [tp, setTp] = useState(null);          // [{ plot, qty, batches, missing }]
   const [di, setDi] = useState(0);
   const [ti, setTi] = useState(0);
+  const [mm, setMm] = useState(null);          // Mata Malam nights, see loadPendingNights
+  const [mi, setMi] = useState(0);
+  const [mmBusy, setMmBusy] = useState(false);
+  const [mmErr, setMmErr] = useState('');
   const [sheetFor, setSheetFor] = useState(null);   // { nursery, plotNames }
   /* Bumped when the worker popup CLOSES, which re-reads the delivery
      orders. See the effect below for why it is not a callback. */
@@ -187,21 +218,47 @@ export default function VerificationBoard({ onCount }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mayMaint]);
 
+  /* ── The Mata Malam nights ────────────────────────────────────────── */
+  useEffect(() => {
+    let live = true;
+    loadPendingNights(permissions).then((rows) => { if (live) setMm(rows); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mayMaint]);
+
+  /* Verify takes the night off the list straight away -- the write either
+     landed or said so -- and a failure keeps the card and says why. */
+  async function onVerifyNight(n) {
+    if (mmBusy) return;
+    setMmBusy(true); setMmErr('');
+    try {
+      await verifyNight(n.loc, n.date, staffName);
+      setMm((rows) => (rows || []).filter((r) => !(r.loc === n.loc && r.date === n.date)));
+    } catch (e) {
+      setMmErr(t('vrf.mmFailed'));
+    } finally {
+      setMmBusy(false);
+    }
+  }
+
   /* A list that SHRANK under the card you are on -- answering a DO takes it
      off -- must not leave the stepper pointing past the end. */
   const nDo = (dos || []).length;
   const nTp = (tp || []).length;
   useEffect(() => { setDi((i) => clampIndex(i, nDo)); }, [nDo]);
   useEffect(() => { setTi((i) => clampIndex(i, nTp)); }, [nTp]);
+  const nMm = (mm || []).length;
+  useEffect(() => { setMi((i) => clampIndex(i, nMm)); }, [nMm]);
+  const mmCard = (mm || [])[clampIndex(mi, nMm)] || null;
 
   const doCard = (dos || [])[clampIndex(di, nDo)] || null;
   const tpCard = (tp || [])[clampIndex(ti, nTp)] || null;
 
-  const total = nDo + nTp;
+  const total = nDo + nTp + nMm;
   /* Still loading is not the same as nothing to do: a card that appears a
      second after the page has settled is one that reads as an alert. Held
      back until both halves have answered. */
-  const ready = dos !== null && tp !== null;
+  const ready = dos !== null && tp !== null && mm !== null;
   /* Reports the count up to whoever opened this window — FloatingDock's
      badge is read before this has loaded, off the lighter pendingVerifyCount()
      call; once the real rows are in, this is the figure the cards agree
@@ -341,6 +398,55 @@ export default function VerificationBoard({ onCount }) {
             </button>
           )}
         </Half>
+        {/* MATA MALAM, the row of the Monthly Night Watchman Record: the
+            night, its check-in times, done / total, and who guarded it.
+            It is the LAST section, and the last section takes the full
+            width only while the count is odd (lastSpan): three sections
+            read two over one, a fourth makes four equal boxes. */}
+        <div className={lastSpan(SECTION_COUNT)} data-section="mata-malam">
+          <Half
+            icon={<Icon name="moon" className="w-3.5 h-3.5 shrink-0" />} tone="indigo" title={t('vrf.mataMalam')} n={nMm} i={mi} setI={setMi}
+            emptyText={t('vrf.allDone')} prevLabel={t('vrf.prev')} nextLabel={t('vrf.next')}
+          >
+            {mmCard && (
+              <div>
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="font-mono font-black text-[16px] text-indigo-800">{mmCard.date}</span>
+                  <span className="text-[14px] font-bold text-slate-700 truncate">{mmCard.loc}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {mmCard.times.map((tm) => (
+                    <span key={tm.time} title={tm.reason || undefined}
+                      className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${CHIP[tm.state] || CHIP.wait}`}>
+                      {MARK[tm.state] || ''} {clock(tm.time)}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-1.5 flex items-center gap-2 text-[12px]">
+                  <span className="font-black text-slate-600 tabular-nums">{mmCard.done} / {mmCard.times.length}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${
+                    mmCard.state === 'no' ? 'bg-rose-50 text-rose-700'
+                      : mmCard.state === 'rain' ? 'bg-amber-50 text-amber-700'
+                        : 'bg-emerald-50 text-emerald-700'}`}>
+                    {t(mmCard.state === 'no' ? 'vrf.mmNo' : mmCard.state === 'rain' ? 'vrf.mmRain' : 'vrf.mmOk')}
+                  </span>
+                </div>
+                <div className="mt-1 text-[12px] font-bold text-slate-500 truncate">
+                  {mmCard.guards.length ? mmCard.guards.join(', ') : t('vrf.mmNobody')}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onVerifyNight(mmCard)}
+                  disabled={mmBusy}
+                  className="mt-2 w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[12px] font-black uppercase tracking-wider py-2 cursor-pointer"
+                >
+                  {mmBusy ? t('common.loading') : t('vrf.mmVerify')}
+                </button>
+                {mmErr && <div className="mt-1 text-[11px] font-bold text-rose-600">{mmErr}</div>}
+              </div>
+            )}
+          </Half>
+        </div>
       </div>
 
       <div className="px-1 py-1.5 text-[10px] font-bold text-slate-400">
