@@ -113,10 +113,11 @@ function NelosMark() {
   );
 }
 
-/* Pending Verification's own mark in the fan — the same hourglass its
-   window opens with, amber like the card it replaced. */
+/* Pending Verification's own mark in the fan: an exclamation mark, amber
+   like the card it replaced (it was an hourglass, and the office asked for
+   the mark that says something is waiting on you). */
 function VerifyMark() {
-  return <Icon name="hourglass" className="w-[22px] h-[22px] text-amber-800" />;
+  return <Icon name="alert" className="w-[22px] h-[22px] text-amber-800" strokeWidth={3.2} />;
 }
 
 /* The Culling Calculator's own mark — the same calculator its dashboard

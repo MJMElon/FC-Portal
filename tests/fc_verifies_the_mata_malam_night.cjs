@@ -123,6 +123,8 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
         gte(c, v) { st.filters.push(['gte', c, v]); return b; },
         lte(c, v) { st.filters.push(['lte', c, v]); return b; },
         maybeSingle() { st.one = true; return b; }, single() { st.one = true; return b; },
+        update(patch) { st.patch = patch; const ub = { eq(c, v) { (DB[table] || []).forEach((r) => { if (r[c] === v) Object.assign(r, patch); });
+          (window.__WRITES = window.__WRITES || []).push({ table, update: patch, id: v }); return { then: (f) => f({ data: null, error: null }) }; } }; return ub; },
         insert(row) { const rows = Array.isArray(row) ? row : [row]; (DB[table] = DB[table] || []).push(...rows);
           (window.__WRITES = window.__WRITES || []).push({ table, rows }); return { then: (f) => f({ data: null, error: null }) }; },
         then(f, r) { return Promise.resolve(run()).then(f, r); },
@@ -131,7 +133,7 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
     }
     export const supabase = { from: q, rpc: async () => ({ data: null, error: null }),
       auth: { getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) } };
-    export async function fetchAllRows(build) { const r = await build(0, 999); return r.data || []; }`;
+    export async function fetchAllRows(build) { const r = await build().range(0, 999); return { data: r.data || [], error: null }; }`;
   const STUBS = [
     [/context\/AuthContext\.jsx$/, 'export function useAuth() { return window.__AUTH; }'],
     [/(^|\/)supabase\.js$/, DBSRC],
@@ -150,7 +152,7 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
       import VerificationBoard, { lastSpan } from './components/VerificationBoard.jsx'; window.__lastSpan = lastSpan;
       import { LanguageProvider } from './context/LanguageContext.jsx';
       ReactDOM.createRoot(document.getElementById('root')).render(
-        <LanguageProvider><div style={{width: 560, margin: 16, background: '#fff'}}><VerificationBoard onCount={(n) => { window.__COUNT = n; }} /></div></LanguageProvider>);`,
+        <LanguageProvider><div style={{width: ${process.env.BOARD_W || 560}, margin: 16, background: '#fff'}}><VerificationBoard onCount={(n) => { window.__COUNT = n; }} /></div></LanguageProvider>);`,
       resolveDir: path.join(ROOT, 'src'), loader: 'jsx' },
     bundle: true, write: false, format: 'iife', jsx: 'automatic', loader: { '.js': 'jsx' },
     define: { 'import.meta.env': '{"MODE":"test","DEV":false,"PROD":true}', 'process.env.NODE_ENV': '"development"' },
@@ -166,40 +168,94 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
     body: '<!doctype html><meta charset="utf-8"><style>' + css + '</style><body style="background:#eef2f6"><div id="root"></div><script>' + bundle.replace(/<\/script/g, '<\\/script') + '</script>' }));
   await page.addInitScript(([s, l]) => {
     window.__AUTH = { permissions: { scan_nurseries: { maintenance: ['UNN 2'] } }, staffName: 'Akbar' };
-    window.__DB = { mata_malam_settings: [{ id: 1, settings: s }], mata_malam_logs: l, mata_malam_night_checks: [] };
+    const R = (id, plot, nursery, date, who) => ({ id, work_date: date, nursery_name: nursery, plot_name: plot, work_type: 'weeding',
+      jenis: 'Merumput', chemical: '', qty: null, remark: '', reported_by: who, worked_by: [who], batch_name: '255',
+      verified_by: null, verified_at: null, rejected_at: null, rejected_by: null, reject_reason: null, gps_distance_m: 820 });
+    window.__DB = { mata_malam_settings: [{ id: 1, settings: s }], mata_malam_logs: l, mata_malam_night_checks: [],
+      shared_plots: [{ nursery_name: 'UNN 2', plot_name: 'N3' }, { nursery_name: 'BNN', plot_name: 'B1' }],
+      nops_maint_field_records: [R(11, 'N3', 'UNN 2', '2026-12-05', 'Anton'), R(12, 'N3', 'UNN 2', '2026-12-04', 'Suhaedi'),
+        R(13, 'B1', 'BNN', '2026-12-05', 'Lalu')] };
   }, [SETTINGS, LOGS]);
   await page.goto('http://harness.test/');
   await page.waitForFunction(() => document.body.innerText.includes('MATA MALAM') || document.body.innerText.includes('Mata Malam'), null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(300);
   const card = () => page.evaluate(() => {
     const t = document.body.innerText;
-    return { date: (t.match(/2026-12-0\d/) || [])[0] || null, text: t };
+    const m = document.querySelector('[data-section="mata-malam"]');
+    const mt = m ? m.innerText : '';
+    return { date: (mt.match(/2026-12-0\d/) || [])[0] || null, text: t };
   });
   let c = await card();
   check('the section is named for the work, Night Watchman, not the app', /night watchman/i.test(c.text) && !/mata malam/i.test(c.text), true);
   check('it opens on the newest night of his own nursery', c.date, '2026-12-04');
-  check('with its times, done / total, the night and the guard',
-    ['03:00', '4 / 5', 'Not Completed', 'MUSTAFA'].every((w) => c.text.includes(w)), true);
+  check('with its times, the night and the guard, and no done / total',
+    ['03:00', 'Not Completed', 'MUSTAFA'].every((w) => c.text.includes(w)) && !c.text.includes('4 / 5'), true);
   check('another nursery (BNN) is not on his board', /Lalu/.test(c.text), false);
-  check('the count on the dock is four nights of UNN 2', await page.evaluate(() => window.__COUNT), 4);
-  check('three sections: Mata Malam takes the whole row under the other two',
+  check('the dock count is four nights and two maintenance records of UNN 2', await page.evaluate(() => window.__COUNT), 6);
+  const sec = (name) => `[data-section="${name}"]`;
+  check('four sections, four equal boxes: maintenance and the night are each half the row',
     await page.evaluate(() => {
-      const m = document.querySelector('[data-section="mata-malam"]');
-      const g = m && m.parentElement;
-      return m && g ? Math.round(m.getBoundingClientRect().width) === Math.round(g.clientWidth - parseFloat(getComputedStyle(g).paddingLeft) - parseFloat(getComputedStyle(g).paddingRight)) : 'no section';
+      const w = (q) => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().width) : 0; };
+      const a = w('[data-section="maintenance"]'), b = w('[data-section="mata-malam"]');
+      const g = document.querySelector('[data-section="mata-malam"]').parentElement;
+      return a > 0 && a === b && b < g.clientWidth * 0.6;
     }), true);
+  check('the five times are on ONE line', await page.evaluate(() => {
+    const kids = [...document.querySelectorAll('[data-mm-times] > span')];
+    return kids.length === 5 && new Set(kids.map((k) => Math.round(k.getBoundingClientRect().top))).size === 1
+      && kids.every((k) => k.scrollWidth <= k.clientWidth + 1);
+  }), true);
   check('the rule: an odd count spans the last, an even count makes equal boxes',
     [await page.evaluate(() => window.__lastSpan(3)), await page.evaluate(() => window.__lastSpan(4))], ['col-span-2', '']);
+  check('the maintenance card names the plot, the job and who', await page.evaluate(() => {
+    const t = document.querySelector('[data-section="maintenance"]').innerText;
+    return /N3/.test(t) && /Weeding/i.test(t) && /Anton/.test(t) && !/Lalu/.test(t);
+  }), true);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
 
-  await page.getByRole('button', { name: 'Verify' }).click();
+  const press = (s2, label) => page.locator(s2).getByRole('button', { name: label }).click();
+  check('no remark box is shown until the cross is pressed',
+    await page.evaluate(() => document.querySelectorAll('[data-section] textarea').length), 0);
+  await page.evaluate(() => { window.__WRITES = []; });
+  await press(sec('mata-malam'), 'Reject');
+  await page.waitForTimeout(200);
+  check('the cross opens the remark box', await page.locator(sec('mata-malam') + ' textarea').count(), 1);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace(/\.png$/, '_reject.png'), fullPage: true });
+  await press(sec('mata-malam'), 'Reject');
+  await page.waitForTimeout(200);
+  check('sending a reject with no remark is refused and writes nothing', [
+    await page.locator(sec('mata-malam')).innerText().then((t) => /Write a remark to reject/.test(t)),
+    (await page.evaluate(() => window.__WRITES)).length], [true, 0]);
+  await page.locator(sec('mata-malam') + ' textarea').fill('Nobody at 03:00');
+  await press(sec('mata-malam'), 'Reject');
   await page.waitForTimeout(300);
-  const w = await page.evaluate(() => window.__WRITES || []);
-  check('Verify writes the night to mata_malam_night_checks, with who',
-    w.map((x) => [x.table, x.rows[0].location, x.rows[0].shift_date, x.rows[0].verified_name]),
-    [['mata_malam_night_checks', 'UNN2', '2026-12-04', 'Akbar']]);
+  let w = await page.evaluate(() => window.__WRITES || []);
+  check('a cross with a remark writes the night as rejected, with the remark and who',
+    w.map((x) => [x.table, x.rows[0].location, x.rows[0].shift_date, x.rows[0].verified_name, x.rows[0].status, x.rows[0].remark]),
+    [['mata_malam_night_checks', 'UNN2', '2026-12-04', 'Akbar', 'rejected', 'Nobody at 03:00']]);
   c = await card();
   check('and the next night comes up', c.date, '2026-12-03');
+  await page.evaluate(() => { window.__WRITES = []; });
+  await press(sec('mata-malam'), 'Approve');
+  await page.waitForTimeout(300);
+  w = await page.evaluate(() => window.__WRITES || []);
+  check('a tick approves the night', w.map((x) => [x.rows[0].shift_date, x.rows[0].status || 'approved']), [['2026-12-03', 'approved']]);
+
+  await page.evaluate(() => { window.__WRITES = []; });
+  await press(sec('maintenance'), 'Approve');
+  await page.waitForTimeout(300);
+  w = await page.evaluate(() => window.__WRITES || []);
+  check('a tick on a maintenance record signs it, with who', w.map((x) => [x.table, x.id, x.update.verified_by]),
+    [['nops_maint_field_records', 11, 'Akbar']]);
+  check('the tick wrote at once, with no remark asked', await page.locator(sec('maintenance') + ' textarea').count(), 0);
+  await press(sec('maintenance'), 'Reject');
+  await page.locator(sec('maintenance') + ' textarea').fill('No track record');
+  await page.evaluate(() => { window.__WRITES = []; });
+  await press(sec('maintenance'), 'Reject');
+  await page.waitForTimeout(300);
+  w = await page.evaluate(() => window.__WRITES || []);
+  check('a cross sends it back, with the remark as the reason', w.map((x) => [x.id, x.update.reject_reason, x.update.rejected_by]),
+    [[12, 'No track record', 'Akbar']]);
   check('nothing threw', errors, []);
   await browser.close();
 

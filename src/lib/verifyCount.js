@@ -18,6 +18,7 @@ import {
 import { doIsMine, doNeedsWorkers, LOADING_WORKERS_FROM, plotsOwingJobs } from '../components/verify/pending.js';
 import { MM_VERIFY_FROM, nightsToVerify } from '../components/verify/watchman.js';
 import { supabase } from './supabase.js';
+import { awaitingVerify, loadMaintenanceData, setRejected, setVerified } from '../modules/maintenance/data.js';
 
 /* A delivery order whose loading gang was never named, SCOPED to the
    conductor own nurseries the way the transplanting half beside it always
@@ -132,13 +133,53 @@ export async function loadPendingNights(permissions) {
   }
 }
 
-/* The FC presses Verify on one night. Who verified comes off the session on
-   the database side; the name is what the office report prints. A night
-   already verified by somebody else is not an error: it is verified. */
-export async function verifyNight(loc, date, name) {
-  const { error } = await supabase.from('mata_malam_night_checks')
-    .insert({ location: loc, shift_date: date, verified_name: name || null });
+/* The FC answers one night: approve (the tick) or reject (the cross), and a
+   reject carries a remark, which is refused here as well as on the card.
+   Who answered comes off the session on the database side; the name is what
+   the office report prints. A night already answered by somebody else is
+   not an error: it has been answered. A database that has not had
+   shared/RUN_ME_mata_malam_night_reject.sql run has no status column, and a
+   reject is REFUSED there rather than saved as an approval. */
+export const NIGHT_REJECT_SETUP = 'NIGHT_REJECT_SETUP';
+export async function verifyNight(loc, date, name, answer = 'approved', remark = '') {
+  const rejected = answer === 'rejected';
+  if (rejected && !String(remark || '').trim()) throw new Error('REMARK_NEEDED');
+  const row = { location: loc, shift_date: date, verified_name: name || null };
+  if (rejected || String(remark || '').trim()) { row.status = rejected ? 'rejected' : 'approved'; row.remark = String(remark || '').trim() || null; }
+  let { error } = await supabase.from('mata_malam_night_checks').insert(row);
+  if (error && /status|remark/.test(String(error.message || '')) && /column|schema/i.test(String(error.message || ''))) {
+    if (rejected) throw new Error(NIGHT_REJECT_SETUP);
+    ({ error } = await supabase.from('mata_malam_night_checks')
+      .insert({ location: loc, shift_date: date, verified_name: name || null }));
+  }
   if (error && error.code !== '23505') throw error;
+}
+
+/* WORK MAINTENANCE records a worker or an FC sent up and nobody has verified
+   yet: the Verify Hub deck, moved into this window. The same read the
+   Maintenance module uses (loadMaintenanceData) and the same rule
+   (awaitingVerify), scoped to the conductor own nurseries by the PLOT the way
+   that module places a record. Only for somebody who may verify. */
+export async function loadPendingMaint(permissions) {
+  if (!canMaintain(permissions, 'verify')) return [];
+  try {
+    const { plots, records } = await loadMaintenanceData();
+    const byPlot = new Map();
+    (plots || []).forEach((p) => { if (p.plot_name && p.nursery_name) byPlot.set(nurseryKey(p.plot_name), nurseryKey(p.nursery_name)); });
+    const allowed = allowedNurseries(permissions, 'maintenance');
+    const mine = allowed === null ? null : new Set(allowed.map(nurseryKey));
+    return awaitingVerify(records || [])
+      .map((r) => ({ ...r, _nursery: byPlot.get(nurseryKey(r.plot_name)) || nurseryKey(r.nursery_name) }))
+      .filter((r) => !mine || mine.has(r._nursery))
+      .sort((a, b) => String(b.work_date || '').localeCompare(String(a.work_date || '')) || (b.id - a.id));
+  } catch (e) {
+    return [];
+  }
+}
+export function approveMaint(id, name) { return setVerified(id, name); }
+export function rejectMaint(id, name, remark) {
+  if (!String(remark || '').trim()) return Promise.reject(new Error('REMARK_NEEDED'));
+  return setRejected(id, name, String(remark).trim());
 }
 
 /* The badge only — FloatingDock's own count, read before anybody has
@@ -148,12 +189,13 @@ export async function verifyNight(loc, date, name) {
 export async function pendingVerifyCount(permissions) {
   if (!canDo(permissions, 'view') && !canMaintain(permissions, 'view')) return 0;
   try {
-    const [{ dos }, tp, mm] = await Promise.all([
+    const [{ dos }, tp, mm, mt] = await Promise.all([
       loadPendingDOs(permissions),
       loadPendingTransplants(permissions),
       loadPendingNights(permissions),
+      loadPendingMaint(permissions),
     ]);
-    return dos.length + tp.length + mm.length;
+    return dos.length + tp.length + mm.length + mt.length;
   } catch (e) {
     return null;
   }

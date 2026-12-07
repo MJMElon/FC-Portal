@@ -47,7 +47,6 @@ import { formatDistance, mapsUrl } from './track/track.js';
 import GpsTrack from './GpsTrack.jsx';
 import HistoryDialog from './HistoryDialog.jsx';
 import PhotoSlots from './PhotoSlots.jsx';
-import VerifyHub from './VerifyHub.jsx';
 import WeekBoard from './WeekBoard.jsx';
 import SecondCullCard from './SecondCullCard.jsx';
 import WorkIcon from './WorkIcons.jsx';
@@ -950,37 +949,9 @@ export default function MaintenanceModule({
           </div>
         )}
 
-        {/* The morning's submissions, one card at a time. On the page rather
-            than behind a button: checking the morning is part of the morning,
-            and a deck nobody can see is a deck nobody opens.
-
-            Only where signing is possible at all — the Worker Portal's source
-            has no setVerified, so a worker never sees this. Nobody signs off
-            their own morning. */}
-        {!setup && mayVerify && (
-          <VerifyHub
-            records={deck}
-            loadTrack={source.loadTrack}
-            columnsReady={verifyReady}
-            canReject={rejectReady}
-            staffName={staffName}
-            batchMap={batchMap}
-            /* The batches first, then the signature. If writing the batches
-               fails the card comes back and nothing is signed — a record
-               signed off against batches that were never stored is exactly
-               the thing this change exists to prevent. */
-            onApprove={async (rec, batchName) => {
-              if (source.setBatches && batchName !== (rec.batch_name || '')) {
-                await source.setBatches(rec.id, batchName);
-              }
-              return source.setVerified(rec.id, staffName);
-            }}
-            onReject={handleReject}
-            onUndo={(rec) => source.setVerified(rec.id, null)}
-            onChanged={reload}
-          />
-        )}
-
+        {/* THE VERIFY HUB MOVED to the Pending Verification window (the
+            exclamation mark on the dock), where the FC answers every kind
+            of work in one place: VerificationBoard, Work Maintenance. */}
         {mayRecord && (
           <button
             onClick={() => setEditing({})}
