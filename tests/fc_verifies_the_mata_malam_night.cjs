@@ -176,7 +176,7 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
     return { date: (t.match(/2026-12-0\d/) || [])[0] || null, text: t };
   });
   let c = await card();
-  check('the Mata Malam card is on the board', /mata malam/i.test(c.text), true);
+  check('the section is named for the work, Night Watchman, not the app', /night watchman/i.test(c.text) && !/mata malam/i.test(c.text), true);
   check('it opens on the newest night of his own nursery', c.date, '2026-12-04');
   check('with its times, done / total, the night and the guard',
     ['03:00', '4 / 5', 'Not Completed', 'MUSTAFA'].every((w) => c.text.includes(w)), true);
