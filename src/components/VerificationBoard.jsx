@@ -219,6 +219,16 @@ function Half({ icon, title, tone, n, i, setI, children, emptyText, prevLabel, n
  * the dock's own badge count now, in lib/verifyCount.js — one copy, so the
  * number on the icon and the cards behind it cannot disagree.
  */
+/* Who did the work, as the record names them. worked_by is stored as TEXT
+   ("Awaludin, Rudi"), not an array, so asking Array.isArray read every crew
+   as missing and the card fell back to reported_by, the conductor who keyed
+   it (Amri over Awaludin, Dec 2026). Both shapes are read, so an older row
+   or a phone that sent a list still names its crew. */
+export function crewNames(v) {
+  const list = Array.isArray(v) ? v : String(v || '').split(',');
+  return list.map((n) => String(n || '').trim()).filter(Boolean).join(', ');
+}
+
 export default function VerificationBoard({ onCount }) {
   const { permissions, staffName } = useAuth();
   const { t, lang } = useLang();
@@ -516,7 +526,7 @@ export default function VerificationBoard({ onCount }) {
                   {mtCard.gps_distance_m ? ' · ' + (mtCard.gps_distance_m >= 1000 ? (mtCard.gps_distance_m / 1000).toFixed(2) + ' km' : Math.round(mtCard.gps_distance_m) + ' m') : ''}
                 </div>
                 <div className="mt-1 text-[12px] font-bold text-slate-500 truncate">
-                  {(Array.isArray(mtCard.worked_by) && mtCard.worked_by.length ? mtCard.worked_by.join(', ') : mtCard.reported_by) || '—'}
+                  {crewNames(mtCard.worked_by) || mtCard.reported_by || '—'}
                 </div>
                 <Answer key={mtCard.id} t={t} busy={mtBusy} err={mtErr}
                   onOk={(rm) => onAnswerMaint(mtCard, 'approved', rm)}
