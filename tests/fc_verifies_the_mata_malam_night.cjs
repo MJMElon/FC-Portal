@@ -48,7 +48,7 @@ const mk = (d, who, slots, loc = 'UNN2', pins = [1, 2, 3, 4, 5]) => {
 const LOGS = [
   ...mk('2026-12-01', 'Suhaedi', ['9pm', '12am', '3am', '6am']),
   ...mk('2026-12-02', 'Anton'),
-  ...mk('2026-12-03', 'MARWAN HAKIM'),
+  ...mk('2026-12-03', 'MARWAN HAKIM', ['6pm', '9pm', '12am', '3am']),
   ...mk('2026-12-04', 'MUSTAFA', ['6pm', '9pm', '12am', '6am']),
   // the night of the 5th is still going at 22:00 on the 5th
   ...mk('2026-12-05', 'Anton', ['6pm']),
@@ -70,12 +70,18 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
   const key = (n) => n.loc + ' ' + n.date + ' ' + n.done + '/' + n.times.length + ' ' + n.state;
 
   let list = W.nightsToVerify({ settings: SETTINGS, logs: LOGS, checked: new Set(), now: NOW });
-  check('every night that is over, newest first, the night still going left out',
+  check('only a night NOT completed waits, newest first, the night still going left out',
     list.map(key), [
-      'BNN 2026-12-04 5/5 ok', 'UNN2 2026-12-04 4/5 no',
-      'BNN 2026-12-03 0/5 no', 'UNN2 2026-12-03 5/5 ok',
-      'BNN 2026-12-02 5/5 ok', 'UNN2 2026-12-02 5/5 ok',
-      'BNN 2026-12-01 5/5 ok', 'UNN2 2026-12-01 4/5 no']);
+      'UNN2 2026-12-04 4/5 no',
+      'BNN 2026-12-03 0/5 no', 'UNN2 2026-12-03 4/5 no',
+      'UNN2 2026-12-01 4/5 no']);
+  check('a night with every time done is approved by itself and never raised (UNN 2 on the 2nd, BNN on the 1st, 2nd, 4th)',
+    list.some((n) => n.state === 'ok' || n.state === 'rain'), false);
+  const rainy = LOGS.filter((l) => !(l.location === 'UNN2' && l.shift_date === '2026-12-01'))
+    .concat([{ location: 'UNN2', point: '', shift_date: '2026-12-01', slot: '6pm', status: 'no_patrol', reason: 'Hujan', worker_name: 'Suhaedi' }])
+    .concat(mk('2026-12-01', 'Suhaedi', ['9pm', '12am', '3am', '6am']));
+  check('a time answered rain counts as done, so a rainy night completed is not raised either',
+    W.nightsToVerify({ settings: SETTINGS, logs: rainy, checked: new Set(), now: NOW }).some((n) => n.loc === 'UNN2' && n.date === '2026-12-01'), false);
   check('a night nobody checked in is raised, with nobody on it',
     list.filter((n) => n.loc === 'BNN' && n.date === '2026-12-03').map((n) => n.guards), [[]]);
   check('the guards are named', list.find((n) => n.loc === 'UNN2' && n.date === '2026-12-04').guards, ['MUSTAFA']);
@@ -85,7 +91,7 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
   list = W.nightsToVerify({ settings: SETTINGS, logs: LOGS, now: NOW,
     checked: new Set(['UNN2|2026-12-04', 'UNN2|2026-12-03']) });
   check('a verified night leaves the list', list.filter((n) => n.loc === 'UNN2').map((n) => n.date),
-    ['2026-12-02', '2026-12-01']);
+    ['2026-12-01']);
   list = W.nightsToVerify({ settings: SETTINGS, logs: LOGS, now: NOW, checked: new Set(), mine: new Set(['UNN2']) });
   check('a conductor sees only his own nursery', [...new Set(list.map((n) => n.loc))], ['UNN2']);
   check('a location switched off is not raised (PN)', W.patrolledLocations(SETTINGS).includes('PN'), false);
@@ -191,7 +197,7 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
   check('with its times, the night and the guard, and no done / total',
     ['03:00', 'Not Completed', 'MUSTAFA'].every((w) => c.text.includes(w)) && !c.text.includes('4 / 5'), true);
   check('another nursery (BNN) is not on his board', /Lalu/.test(c.text), false);
-  check('the dock count is four nights and two maintenance records of UNN 2', await page.evaluate(() => window.__COUNT), 6);
+  check('the dock count is three nights not completed and two maintenance records of UNN 2', await page.evaluate(() => window.__COUNT), 5);
   const sec = (name) => `[data-section="${name}"]`;
   check('four sections, four equal boxes: maintenance and the night are each half the row',
     await page.evaluate(() => {

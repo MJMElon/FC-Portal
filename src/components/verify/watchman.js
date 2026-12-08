@@ -105,7 +105,7 @@ export function patrolledLocations(settings) {
   return [...keys].filter((loc) => planFor(settings, loc).active).sort();
 }
 
-/* The nights waiting for the FC: over, not verified, from the floor on.
+/* The nights waiting for the FC: over, NOT COMPLETED, not verified, from the floor on.
    `mine` narrows the locations (null is every one). Newest first, the way the
    report opens. `checked` is a Set of 'LOC|YYYY-MM-DD'. */
 export function nightsToVerify({ settings, logs, checked, mine = null, now = Date.now(), from = MM_VERIFY_FROM }) {
@@ -117,7 +117,10 @@ export function nightsToVerify({ settings, logs, checked, mine = null, now = Dat
     for (let d = today; d >= from; d = addDays(d, -1)) {
       if (checked && checked.has(loc + '|' + d)) continue;
       const n = night(d, loc, plan, logs, now);
-      if (n.state && n.state !== 'wait') out.push(n);
+      // A night with every time done needs nobody: it is approved by itself,
+      // and the office report reads it that way (watchman_report.js). Only a
+      // night NOT completed waits for the FC.
+      if (n.state === 'no') out.push(n);
     }
   });
   return out.sort((a, b) => (b.date.localeCompare(a.date)) || a.loc.localeCompare(b.loc));
