@@ -82,34 +82,42 @@ const CHIP = {
    shown before the cross, so nobody reads it as something every answer
    needs. Refused in the write as well (verifyCount.js), since a missing box
    is a paint. */
-function Answer({ onOk, onNo, busy, err, t }) {
-  const [rejecting, setRejecting] = useState(false);
+/* The FC's answer to one card. `remarkOn` says which press asks WHY:
+   'reject' (Work Maintenance: a record sent back has to say why) or
+   'approve' (Night Watchman: only a night NOT completed reaches the FC, so
+   approving it anyway is the decision that needs a reason, and a reject is
+   just a reject). The other press answers at once. */
+function Answer({ onOk, onNo, busy, err, t, remarkOn = 'reject' }) {
+  const [asking, setAsking] = useState(null);
   const [remark, setRemark] = useState('');
   const [need, setNeed] = useState(false);
+  const okAsks = remarkOn === 'approve';
   const send = () => {
     if (!remark.trim()) { setNeed(true); return; }
-    setNeed(false); onNo(remark.trim());
+    setNeed(false);
+    (asking === 'ok' ? onOk : onNo)(remark.trim());
   };
-  if (rejecting) {
+  if (asking) {
+    const ok = asking === 'ok';
     return (
-      <div className="mt-2" data-rejecting>
+      <div className="mt-2" data-asking={asking} data-rejecting={ok ? undefined : ''}>
         <textarea
           autoFocus
           value={remark}
           onChange={(e) => { setRemark(e.target.value); if (e.target.value.trim()) setNeed(false); }}
           rows={2}
-          placeholder={t('vrf.remark')}
+          placeholder={t(ok ? 'vrf.remarkApprove' : 'vrf.remark')}
           className={`w-full rounded-lg border px-2 py-1 text-[12px] resize-none ${need ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-white'}`}
         />
-        {need && <div className="text-[11px] font-bold text-rose-600">{t('vrf.remarkNeeded')}</div>}
+        {need && <div className="text-[11px] font-bold text-rose-600">{t(ok ? 'vrf.remarkNeededApprove' : 'vrf.remarkNeeded')}</div>}
         <div className="mt-1 grid grid-cols-2 gap-1.5">
-          <button type="button" disabled={busy} onClick={() => { setRejecting(false); setRemark(''); setNeed(false); }}
+          <button type="button" disabled={busy} onClick={() => { setAsking(null); setRemark(''); setNeed(false); }}
             className="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-black uppercase tracking-wider py-1.5 cursor-pointer">
             {t('vrf.cancel')}
           </button>
           <button type="button" disabled={busy} onClick={send}
-            className="rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider py-1.5 cursor-pointer">
-            {t('vrf.sendReject')}
+            className={`rounded-lg ${ok ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'} disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider py-1.5 cursor-pointer`}>
+            {t(ok ? 'vrf.sendApprove' : 'vrf.sendReject')}
           </button>
         </div>
         {err && <div className="mt-1 text-[11px] font-bold text-rose-600">{err}</div>}
@@ -119,11 +127,11 @@ function Answer({ onOk, onNo, busy, err, t }) {
   return (
     <div className="mt-2">
       <div className="grid grid-cols-2 gap-1.5">
-        <button type="button" disabled={busy} onClick={() => onOk('')} title={t('vrf.approve')} aria-label={t('vrf.approve')}
+        <button type="button" disabled={busy} onClick={() => (okAsks ? setAsking('ok') : onOk(''))} title={t('vrf.approve')} aria-label={t('vrf.approve')}
           className="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-1.5 grid place-items-center cursor-pointer">
           <Icon name="check" className="w-5 h-5" />
         </button>
-        <button type="button" disabled={busy} onClick={() => setRejecting(true)} title={t('vrf.reject')} aria-label={t('vrf.reject')}
+        <button type="button" disabled={busy} onClick={() => (okAsks ? onNo('') : setAsking('no'))} title={t('vrf.reject')} aria-label={t('vrf.reject')}
           className="rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white py-1.5 grid place-items-center cursor-pointer">
           <Icon name="close" className="w-5 h-5" />
         </button>
@@ -573,7 +581,7 @@ export default function VerificationBoard({ onCount }) {
                 <div className="mt-1 text-[12px] font-bold text-slate-500 truncate">
                   {mmCard.guards.length ? mmCard.guards.join(', ') : t('vrf.mmNobody')}
                 </div>
-                <Answer key={mmCard.loc + mmCard.date} t={t} busy={mmBusy} err={mmErr}
+                <Answer key={mmCard.loc + mmCard.date} t={t} busy={mmBusy} err={mmErr} remarkOn="approve"
                   onOk={(rm) => onAnswerNight(mmCard, 'approved', rm)}
                   onNo={(rm) => onAnswerNight(mmCard, 'rejected', rm)} />
               </div>
