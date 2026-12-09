@@ -220,32 +220,38 @@ const NOW = new Date(2026, 11, 5, 22, 0).getTime();
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
 
   const press = (s2, label) => page.locator(s2).getByRole('button', { name: label }).click();
-  check('no remark box is shown until the cross is pressed',
+  check('no remark box is shown until a press asks for one',
     await page.evaluate(() => document.querySelectorAll('[data-section] textarea').length), 0);
+  /* NIGHT WATCHMAN: only a night NOT completed reaches the FC, so the TICK
+     is the decision that needs a reason and the CROSS rejects at once. */
   await page.evaluate(() => { window.__WRITES = []; });
-  await press(sec('mata-malam'), 'Reject');
-  await page.waitForTimeout(200);
-  check('the cross opens the remark box', await page.locator(sec('mata-malam') + ' textarea').count(), 1);
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace(/\.png$/, '_reject.png'), fullPage: true });
-  await press(sec('mata-malam'), 'Reject');
-  await page.waitForTimeout(200);
-  check('sending a reject with no remark is refused and writes nothing', [
-    await page.locator(sec('mata-malam')).innerText().then((t) => /Write a remark to reject/.test(t)),
-    (await page.evaluate(() => window.__WRITES)).length], [true, 0]);
-  await page.locator(sec('mata-malam') + ' textarea').fill('Nobody at 03:00');
   await press(sec('mata-malam'), 'Reject');
   await page.waitForTimeout(300);
   let w = await page.evaluate(() => window.__WRITES || []);
-  check('a cross with a remark writes the night as rejected, with the remark and who',
+  check('a cross rejects the night at once, with no remark asked',
     w.map((x) => [x.table, x.rows[0].location, x.rows[0].shift_date, x.rows[0].verified_name, x.rows[0].status, x.rows[0].remark]),
-    [['mata_malam_night_checks', 'UNN2', '2026-12-04', 'Akbar', 'rejected', 'Nobody at 03:00']]);
+    [['mata_malam_night_checks', 'UNN2', '2026-12-04', 'Akbar', 'rejected', null]]);
   c = await card();
   check('and the next night comes up', c.date, '2026-12-03');
   await page.evaluate(() => { window.__WRITES = []; });
   await press(sec('mata-malam'), 'Approve');
+  await page.waitForTimeout(200);
+  check('the tick opens the remark box and writes nothing yet', [
+    await page.locator(sec('mata-malam') + ' textarea').count(),
+    (await page.evaluate(() => window.__WRITES)).length], [1, 0]);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace(/\.png$/, '_approve.png'), fullPage: true });
+  await press(sec('mata-malam'), 'Approve');
+  await page.waitForTimeout(200);
+  check('approving with no remark is refused and writes nothing', [
+    await page.locator(sec('mata-malam')).innerText().then((t) => /Write a remark to approve/.test(t)),
+    (await page.evaluate(() => window.__WRITES)).length], [true, 0]);
+  await page.locator(sec('mata-malam') + ' textarea').fill('Hujan lebat pada 06:00');
+  await press(sec('mata-malam'), 'Approve');
   await page.waitForTimeout(300);
   w = await page.evaluate(() => window.__WRITES || []);
-  check('a tick approves the night', w.map((x) => [x.rows[0].shift_date, x.rows[0].status || 'approved']), [['2026-12-03', 'approved']]);
+  check('a tick with a remark approves the night, with the remark and who',
+    w.map((x) => [x.rows[0].shift_date, x.rows[0].status, x.rows[0].remark, x.rows[0].verified_name]),
+    [['2026-12-03', 'approved', 'Hujan lebat pada 06:00', 'Akbar']]);
 
   await page.evaluate(() => { window.__WRITES = []; });
   await press(sec('maintenance'), 'Approve');

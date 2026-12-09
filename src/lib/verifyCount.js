@@ -133,19 +133,22 @@ export async function loadPendingNights(permissions) {
   }
 }
 
-/* The FC answers one night: approve (the tick) or reject (the cross), and a
-   reject carries a remark, which is refused here as well as on the card.
-   Who answered comes off the session on the database side; the name is what
-   the office report prints. A night already answered by somebody else is
-   not an error: it has been answered. A database that has not had
-   shared/RUN_ME_mata_malam_night_reject.sql run has no status column, and a
-   reject is REFUSED there rather than saved as an approval. */
+/* The FC answers one night: approve (the tick) or reject (the cross). Only a
+   night NOT completed reaches him (a completed one is approved by itself),
+   so an APPROVAL is the decision that needs a reason: it carries a remark,
+   refused here as well as on the card. A reject needs none. Who answered
+   comes off the session on the database side; the name is what the office
+   report prints. A night already answered by somebody else is not an
+   error: it has been answered. A database without the status column
+   (shared/RUN_ME_mata_malam_night_reject.sql) REFUSES a reject rather than
+   saving it as an approval. */
 export const NIGHT_REJECT_SETUP = 'NIGHT_REJECT_SETUP';
 export async function verifyNight(loc, date, name, answer = 'approved', remark = '') {
   const rejected = answer === 'rejected';
-  if (rejected && !String(remark || '').trim()) throw new Error('REMARK_NEEDED');
-  const row = { location: loc, shift_date: date, verified_name: name || null };
-  if (rejected || String(remark || '').trim()) { row.status = rejected ? 'rejected' : 'approved'; row.remark = String(remark || '').trim() || null; }
+  const rm = String(remark || '').trim();
+  if (!rejected && !rm) throw new Error('REMARK_NEEDED');
+  const row = { location: loc, shift_date: date, verified_name: name || null,
+    status: rejected ? 'rejected' : 'approved', remark: rm || null };
   let { error } = await supabase.from('mata_malam_night_checks').insert(row);
   if (error && /status|remark/.test(String(error.message || '')) && /column|schema/i.test(String(error.message || ''))) {
     if (rejected) throw new Error(NIGHT_REJECT_SETUP);
