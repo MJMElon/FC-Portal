@@ -1308,3 +1308,17 @@ re-arms it when the page comes back into view and when no position has
 arrived for 20 s with the page visible; both recorders go through it, and
 `tests/a_quiet_gps_watch_is_restarted.cjs` forbids a bare `watchPosition` in
 either. What no web page can do is get positions while it is NOT on screen.
+
+## A phone that keeps the app open updates itself
+
+*"可以直接FC开电话就是最新版本吗， 要不让Fc每次要一直刷新"*. Opening the app
+fresh always got the live build (sw.js is network first for HTML); a phone
+that only sends it to the background did not. `src/lib/appUpdate.js`
+(started in `main.jsx`) reads index.html past every cache when the page comes
+back into view and every 10 minutes, and compares its main script name
+(`assets/app-<hash>.js`) with the one running. A new build reloads the page
+ONLY when nothing would be lost: no box has the focus, no window covers most
+of the screen, no walk is parked (`mjm.fc.track`, `mjm.worker.track`).
+Otherwise a small bar says a new version is ready, and the reload happens by
+itself the next time the page comes back idle. No signal changes nothing.
+`tests/the_app_updates_itself.cjs` (needs `DIST=` a built app).
