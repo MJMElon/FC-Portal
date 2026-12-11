@@ -1322,3 +1322,27 @@ of the screen, no walk is parked (`mjm.fc.track`, `mjm.worker.track`).
 Otherwise a small bar says a new version is ready, and the reload happens by
 itself the next time the page comes back idle. No signal changes nothing.
 `tests/the_app_updates_itself.cjs` (needs `DIST=` a built app).
+
+## One bar of signal is not no signal
+
+UNN2, Dec 2026: the guard could not open the Worker Portal all night, so he
+could not reach Mata Malam. With NO signal it opened, because every request
+fails at once and the phone copy answers. With ONE BAR every request hangs,
+and three things waited on it for ever:
+
+- **the HTML in `public/sw.js`**: network first, and now with a limit
+  (`HTML_WAIT_MS`, 4 s). Past it the shell kept on the phone answers; the
+  network still refreshes the cache when it does answer, and
+  `appUpdate.js` reloads onto the live build once there is a line again.
+  Still network FIRST, which is the property the stale-shell incident made
+  load-bearing.
+- **the Google font stylesheet in `app.html`**: a stylesheet in the head is
+  render blocking and the module script waits for it. It loads with
+  `media="print"` and switches on `onload`.
+- **the worker check** (`WorkerAuthContext.jsx`): a worker known to this
+  phone is drawn at once (`setLoading(false)` beside `setIdentity(known)`),
+  and the answer still signs out a worker the office has closed.
+
+`tests/the_worker_portal_opens_on_one_bar.cjs` makes every request hang and
+needs the portal up within 12 s (`DIST=` a built app); the old build shows
+nothing.
