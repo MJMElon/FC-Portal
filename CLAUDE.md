@@ -1346,3 +1346,18 @@ and three things waited on it for ever:
 `tests/the_worker_portal_opens_on_one_bar.cjs` makes every request hang and
 needs the portal up within 12 s (`DIST=` a built app); the old build shows
 nothing.
+
+## The map works with no signal: the nursery picture is kept ahead
+
+*"Worker Portal 没有line就不能跑地图"*. With no signal the map opened and
+Start recorded, but the picture was grey: a satellite tile was kept only
+once somebody had looked at that ground WITH signal, and the map waited at
+zoom 5 over Malaysia until Find Me. `track/tilePrefetch.js` keeps every
+tile of the site outlines this phone may see (`loadSiteBoundaries`: a
+worker his own nurseries, a Field Conductor all), zoom 15 to 19, while
+there is signal, in the background, at most once every 12 hours, skipping
+tiles already kept (`hasTile`, which does not touch the LRU). The Worker
+Portal list calls it by a dynamic import (no Leaflet in the list); the FC
+map calls it on open. The map now goes to the phone on its first fix, once.
+Ground outside an outline is still only what was viewed with signal.
+`tests/the_map_works_with_no_signal.cjs`. Nothing to run in the database.
