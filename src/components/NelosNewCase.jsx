@@ -162,9 +162,16 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
        and anybody entitled to raise a case needs to be able to name who
        should get it. The table is readable by any authenticated user and
        carries the pin this needs. */
+    /* nelos_seat_holders first: every seat, home AND the other systems a
+       person sits in (shared/RUN_ME_nelos_handler_many_systems.sql in the
+       office repository). A database before that file has no view, and the
+       old table answers. */
     supabase
-      .from('nelos_handlers')
+      .from('nelos_seat_holders')
       .select('user_id,full_name,email,primary_module')
+      .then(({ data, error }) => (error
+        ? supabase.from('nelos_handlers').select('user_id,full_name,email,primary_module')
+        : { data, error }))
       .then(({ data, error }) => {
         if (!alive || error) return;
         setPeople(data || []);
