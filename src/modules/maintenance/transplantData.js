@@ -156,6 +156,65 @@ const plotKey = (v) => String(v == null ? '' : v).trim().toUpperCase().replace(/
  */
 export const TRANSPLANT_FLOW_FROM = '2026-08-25';
 
+/* ── ONE WINDOW A MONTH, AND THE BOARD IS THIS MONTH'S ──────────────────
+   The office: "每个月就每个月的 不要一直用8月 里面写from last month xx to this
+   month date xx", and asked: a month with nothing saved is from the 26th of
+   last month to the 25th of this month, and the board shows THAT window only
+   (nothing carried on from earlier months).
+   One nops_maint_config row, `transplant_flow_from`, txt_value JSON
+     { "fromDay": 26, "toDay": 25,
+       "months": { "2026-11": { "from": "2026-10-28", "to": "2026-11-25" } } }
+   SHARED RULE: tfWindow in the office plot_maintenance_script.js is the
+   other copy; change one, change the other. A row that cannot be read is the
+   26th to the 25th (fail open: the board still shows the month). */
+const TF_FROM_DAY = 26, TF_TO_DAY = 25;
+const _tfIso = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+const _tfDay = (n) => { n = Math.floor(Number(n)); return n >= 1 && n <= 31 ? n : null; };
+export function tfParse(txt) {
+  let o = null;
+  try { o = txt ? JSON.parse(txt) : null; } catch (_) { o = null; }
+  const out = { fromDay: TF_FROM_DAY, toDay: TF_TO_DAY, months: {} };
+  if (o && _tfDay(o.fromDay)) out.fromDay = _tfDay(o.fromDay);
+  if (o && _tfDay(o.toDay)) out.toDay = _tfDay(o.toDay);
+  if (o && o.months && typeof o.months === 'object') {
+    Object.keys(o.months).forEach((m) => {
+      const w = o.months[m];
+      if (/^\d{4}-\d{2}$/.test(m) && w && _tfIso(w.from) && _tfIso(w.to) && w.from <= w.to) out.months[m] = { from: w.from, to: w.to };
+    });
+  }
+  return out;
+}
+const _tfOn = (y, m, d) => {
+  const last = new Date(y, m, 0).getDate();
+  return y + '-' + String(m).padStart(2, '0') + '-' + String(Math.min(d, last)).padStart(2, '0');
+};
+/** Month ym's window: its own, else fromDay of the month before to toDay of ym. */
+export function tfWindow(rule, ym) {
+  if (rule && rule.months && rule.months[ym]) return rule.months[ym];
+  const [y, m] = ym.split('-').map(Number);
+  const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1;
+  return { from: _tfOn(py, pm, (rule && rule.fromDay) || TF_FROM_DAY), to: _tfOn(y, m, (rule && rule.toDay) || TF_TO_DAY) };
+}
+/** The window of the calendar month today is in. The office: "U21是11月20种
+ *  的啊" -- on 30 Nov it is still November, so the board is November window
+ *  (26 Oct to 25 Nov), never December because the 25th has passed. */
+export function tfCurrent(rule, today) {
+  const d = today || new Date().toLocaleDateString('en-CA');
+  const ym = d.slice(0, 7);
+  return { ym, ...tfWindow(rule, ym) };
+}
+let _tfRule = { fromDay: TF_FROM_DAY, toDay: TF_TO_DAY, months: {} };
+/** The window the board is on, as last read, for a screen that has to SAY it. */
+export function flowWindow() { return tfCurrent(_tfRule); }
+export async function loadFlowRule() {
+  try {
+    const { data, error } = await supabase.from('nops_maint_config')
+      .select('key, txt_value').eq('key', 'transplant_flow_from');
+    if (!error) _tfRule = tfParse(data && data[0] && data[0].txt_value);
+  } catch (_) { /* the 26th to the 25th stands */ }
+  return _tfRule;
+}
+
 /**
  * When the job form starts asking for the date the work was done.
  *
@@ -194,7 +253,66 @@ export function asksDate(today) {
  *
  * @returns {Promise<Array<{plot, batches:string[], batch:string, qty:number, last:string}>>}
  */
-export async function loadTransplantingSince(plotNames, from = TRANSPLANT_FLOW_FROM, knownPlots) {
+/* ── A TRANSPLANT FLOWS IN ONCE THE OFFICE HAS VERIFIED IT ─────────────
+   The office: "transplanting的要等我verify才可以进去". A Transplanted row
+   reaches this portal only once its line is signed off on the batch report
+   Tab 3, by either of the two routes Life of Seedlings accepts:
+
+   - one signature over the whole tab: operation_batch_verifications
+     (batch_name, stage 'transplanting');
+   - that plot row signed: a Row_Verification log whose plot_name is
+     'transplanting::<rowKey>', the rowKey starting with the plot. Only the
+     part before the first pipe is matched, as _losLineSigned does in
+     operation/operation_reports.html (SHARED RULE: change one, change the
+     other).
+
+   Answers null when either read fails, and null means NO GATE: a check that
+   cannot run must not empty the board (the fail-open every gate here
+   follows). */
+export async function loadTransplantSignoffs() {
+  try {
+    const [st, rv] = await Promise.all([
+      fetchAllRows(() => supabase.from('operation_batch_verifications')
+        .select('batch_name, stage').eq('stage', 'transplanting').order('id', { ascending: true })),
+      fetchAllRows(() => supabase.from('shared_inventory_logs')
+        .select('batch_name, plot_name').eq('transaction_type', 'Row_Verification')
+        .like('plot_name', 'transplanting::%').order('id', { ascending: true })),
+    ]);
+    if (st.error || rv.error) return null;
+    return transplantSignoffs(st.data, rv.data);
+  } catch (e) {
+    return null;
+  }
+}
+
+/** The two lists of sign-offs as two lookups. Pure, so the test drives it. */
+export function transplantSignoffs(stageRows, rowRows) {
+  const stage = new Set();
+  const rows = new Set();
+  (stageRows || []).forEach((r) => {
+    if (String(r.stage || '') === 'transplanting') stage.add(String(r.batch_name || '').trim());
+  });
+  (rowRows || []).forEach((r) => {
+    const key = String(r.plot_name || '');
+    if (key.indexOf('transplanting::') !== 0) return;
+    const plot = key.slice('transplanting::'.length).split('|')[0];
+    rows.add(String(r.batch_name || '').trim() + '::' + plotKey(plot));
+  });
+  return { stage, rows };
+}
+
+/** Has this Transplanted row been signed off? No sign-offs read = yes. */
+export function transplantRowSigned(r, sig) {
+  if (!sig) return true;
+  const b = String(r.batch_name || '').trim();
+  return sig.stage.has(b) || sig.rows.has(b + '::' + plotKey(r.plot_name));
+}
+
+export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
+  /* No `from` given is the office's own rule (loadFlowRule); a caller that
+     names a date gets exactly that date, as before. */
+  const win = fromArg ? { from: fromArg, to: '9999-12-31' } : tfCurrent(await loadFlowRule());
+  const from = win.from;
   const allowed = new Set((plotNames || []).map(plotKey));
   if (!allowed.size) return [];
   /* A PLOT SEEDLING STOCK CANNOT PLACE MUST NOT VANISH.
@@ -221,15 +339,19 @@ export async function loadTransplantingSince(plotNames, from = TRANSPLANT_FLOW_F
     .or(`transaction_date.gte.${from},transaction_date.is.null`)
     .order('id', { ascending: true }));
   if (res.error) throw res.error;
+  /* Only what the office has VERIFIED on Tab 3 flows in; see
+     loadTransplantSignoffs. An unread sign-off list gates nothing. */
+  const sig = await loadTransplantSignoffs();
 
   const byPlot = new Map();
   (res.data || []).forEach((r) => {
+    if (!transplantRowSigned(r, sig)) return;
     const k = plotKey(r.plot_name);
     const unplaced = !!known && !allowed.has(k) && !known.has(k);
     if (!allowed.has(k) && !unplaced) return;
     const when = logDate(r);
     // Undated by every rule: it cannot be placed, so it is not placed.
-    if (!when || when < from) return;
+    if (!when || when < win.from || when > win.to) return;
     const qty = Math.abs(Number(r.quantity_change || 0));
     if (!qty) return;
     const cur = byPlot.get(k)
@@ -293,7 +415,7 @@ export async function loadTransplantRecords(nursery) {
   const { data, error } = await supabase
     .from(TABLE)
     .select('*')
-    .gte('work_date', TRANSPLANT_FLOW_FROM)
+    .gte('work_date', tfCurrent(await loadFlowRule()).from)
     .order('plot_name');
   if (error) {
     if (missingTable(error)) throw new Error(TRANSPLANT_SETUP_NEEDED);

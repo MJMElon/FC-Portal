@@ -22,6 +22,7 @@ const PATHS = {
   close: 'M6 18L18 6M6 6l12 12',
   worker: ['M9 20H5a2 2 0 01-2-2v-1a5 5 0 015-5h2m4-7a4 4 0 110 8 4 4 0 010-8z', 'M14 14.5V12a3 3 0 013-3h0a3 3 0 013 3v8h-6v-3.5', 'M13 9h8'],
   lock: ['M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z', 'M8 11V7a4 4 0 118 0v4'],
+  moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
   seedling: 'M12 21v-7m0 0c-4 0-7-3-7-7 4 0 7 1.5 7 7zm0 0c4 0 7-3 7-7-4 0-7 1.5-7 7z',
   save: ['M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-6 4h6m-6 4h6M9 7V3h6v4'],
   refresh: 'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15',
@@ -32,17 +33,18 @@ const PATHS = {
   share: 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z',
   map: 'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6-10l6 3m0 0l5.447-2.724A1 1 0 0122 7.618v10.764a1 1 0 01-.553.894L15 20m0-13v13',
   folder: 'M3 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z',
+  alert: ['M12 4v10', 'M12 19.5v.5'],
   hourglass: 'M6 2h12M6 22h12M6 2c0 6 4 7 4 10s-4 4-4 10M18 2c0 6-4 7-4 10s4 4 4 10',
 };
 
-export default function Icon({ name, className = 'w-5 h-5' }) {
+export default function Icon({ name, className = 'w-5 h-5', strokeWidth = 2 }) {
   const d = PATHS[name];
   if (!d) return null;
   const paths = Array.isArray(d) ? d : [d];
   return (
     <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       {paths.map((p, i) => (
-        <path key={i} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={p} />
+        <path key={i} strokeLinecap="round" strokeLinejoin="round" strokeWidth={strokeWidth} d={p} />
       ))}
     </svg>
   );

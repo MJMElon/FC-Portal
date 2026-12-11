@@ -54,7 +54,11 @@ export function WorkerAuthProvider({ children }) {
      * thing it is not allowed to. Same reasoning as cachedPermissions() on
      * the FC side. */
     const known = cachedIdentity();
-    if (known) setIdentity(known);
+    /* And do not WAIT for the network before drawing it. With no signal the
+       check fails at once; with one bar it hangs, and the portal sat on
+       LOADING all night (UNN2, Dec 2026). The answer still arrives and still
+       signs out a worker the office has closed. */
+    if (known) { setIdentity(known); setLoading(false); }
 
     api
       .whoami(token)

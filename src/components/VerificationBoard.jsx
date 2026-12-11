@@ -9,7 +9,9 @@ import WorkerTickModal from '../modules/do/WorkerTickModal.jsx';
 import { canMaintCorrect } from '../modules/maintenance/functions.js';
 import { todayStr } from '../modules/maintenance/data.js';
 import { monthLabelOf } from '../modules/maintenance/schedule.js';
-import { loadPendingDOs, loadPendingTransplants } from '../lib/verifyCount.js';
+import { approveMaint, loadPendingDOs, loadPendingMaint, loadPendingNights, loadPendingTransplants, NIGHT_REJECT_SETUP, rejectMaint, verifyNight } from '../lib/verifyCount.js';
+import { workTypeByKey, workTypeLabel } from '../modules/maintenance/helpers.js';
+import { clock } from './verify/watchman.js';
 import { clampIndex } from './verify/pending.js';
 
 /* The sheet is most of its own screen and nearly nobody opens it on a given
@@ -44,7 +46,100 @@ const TONE = {
     arrowOff: 'border-emerald-100 text-emerald-200 cursor-default',
     arrowOn:  'border-emerald-300 text-emerald-700 hover:bg-emerald-100 cursor-pointer',
   },
+  amber: {
+    box:  'border-amber-200 bg-amber-50/40',
+    head: 'bg-amber-50 border-amber-200',
+    name: 'text-amber-800',
+    n:    'text-amber-700',
+    foot: 'border-amber-100',
+    arrowOff: 'border-amber-100 text-amber-200 cursor-default',
+    arrowOn:  'border-amber-300 text-amber-700 hover:bg-amber-100 cursor-pointer',
+  },
+  indigo: {
+    box:  'border-indigo-200 bg-indigo-50/40',
+    head: 'bg-indigo-50 border-indigo-200',
+    name: 'text-indigo-800',
+    n:    'text-indigo-700',
+    foot: 'border-indigo-100',
+    arrowOff: 'border-indigo-100 text-indigo-200 cursor-default',
+    arrowOn:  'border-indigo-300 text-indigo-700 hover:bg-indigo-100 cursor-pointer',
+  },
 };
+
+/* One check-in time on a night card, the way the office report draws it:
+   a tick, a cross, or the rain mark for a time the guard could not patrol.
+   Written out per state for the same Tailwind reason as TONE. */
+const CHIP = {
+  ok:   'bg-emerald-50 text-emerald-700 border-emerald-200',
+  no:   'bg-rose-50 text-rose-700 border-rose-200',
+  rain: 'bg-amber-50 text-amber-700 border-amber-200',
+  wait: 'bg-slate-50 text-slate-500 border-slate-200',
+};
+
+/* APPROVE OR REJECT. The tick approves at once and asks nothing. The cross
+   opens a remark box, and the reject is sent only from there, with a remark
+   written: a refusal with no reason is one nobody can act on. The box is not
+   shown before the cross, so nobody reads it as something every answer
+   needs. Refused in the write as well (verifyCount.js), since a missing box
+   is a paint. */
+/* The FC's answer to one card. `remarkOn` says which press asks WHY:
+   'reject' (Work Maintenance: a record sent back has to say why) or
+   'approve' (Night Watchman: only a night NOT completed reaches the FC, so
+   approving it anyway is the decision that needs a reason, and a reject is
+   just a reject). The other press answers at once. */
+function Answer({ onOk, onNo, busy, err, t, remarkOn = 'reject' }) {
+  const [asking, setAsking] = useState(null);
+  const [remark, setRemark] = useState('');
+  const [need, setNeed] = useState(false);
+  const okAsks = remarkOn === 'approve';
+  const send = () => {
+    if (!remark.trim()) { setNeed(true); return; }
+    setNeed(false);
+    (asking === 'ok' ? onOk : onNo)(remark.trim());
+  };
+  if (asking) {
+    const ok = asking === 'ok';
+    return (
+      <div className="mt-2" data-asking={asking} data-rejecting={ok ? undefined : ''}>
+        <textarea
+          autoFocus
+          value={remark}
+          onChange={(e) => { setRemark(e.target.value); if (e.target.value.trim()) setNeed(false); }}
+          rows={2}
+          placeholder={t(ok ? 'vrf.remarkApprove' : 'vrf.remark')}
+          className={`w-full rounded-lg border px-2 py-1 text-[12px] resize-none ${need ? 'border-rose-400 bg-rose-50' : 'border-slate-200 bg-white'}`}
+        />
+        {need && <div className="text-[11px] font-bold text-rose-600">{t(ok ? 'vrf.remarkNeededApprove' : 'vrf.remarkNeeded')}</div>}
+        <div className="mt-1 grid grid-cols-2 gap-1.5">
+          <button type="button" disabled={busy} onClick={() => { setAsking(null); setRemark(''); setNeed(false); }}
+            className="rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-black uppercase tracking-wider py-1.5 cursor-pointer">
+            {t('vrf.cancel')}
+          </button>
+          <button type="button" disabled={busy} onClick={send}
+            className={`rounded-lg ${ok ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'} disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider py-1.5 cursor-pointer`}>
+            {t(ok ? 'vrf.sendApprove' : 'vrf.sendReject')}
+          </button>
+        </div>
+        {err && <div className="mt-1 text-[11px] font-bold text-rose-600">{err}</div>}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2">
+      <div className="grid grid-cols-2 gap-1.5">
+        <button type="button" disabled={busy} onClick={() => (okAsks ? setAsking('ok') : onOk(''))} title={t('vrf.approve')} aria-label={t('vrf.approve')}
+          className="rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white py-1.5 grid place-items-center cursor-pointer">
+          <Icon name="check" className="w-5 h-5" />
+        </button>
+        <button type="button" disabled={busy} onClick={() => (okAsks ? onNo('') : setAsking('no'))} title={t('vrf.reject')} aria-label={t('vrf.reject')}
+          className="rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white py-1.5 grid place-items-center cursor-pointer">
+          <Icon name="close" className="w-5 h-5" />
+        </button>
+      </div>
+      {err && <div className="mt-1 text-[11px] font-bold text-rose-600">{err}</div>}
+    </div>
+  );
+}
 
 function Arrow({ dir, disabled, onClick, label, tone }) {
   const c = TONE[tone];
@@ -70,6 +165,12 @@ function Arrow({ dir, disabled, onClick, label, tone }) {
 /** One half of the board: a heading and arrows, and one card. The count that
     used to sit beside the title is gone — "how many are left" is answered by
     the stepper under the card (1 / 88), so the title was saying it twice. */
+/* How many sections the board draws. Add one here when a section is
+   added, and the last one stops spanning by itself: an odd count puts the
+   last section across both columns, an even count makes equal boxes. */
+export const SECTION_COUNT = 4;
+export const lastSpan = (n) => (n % 2 === 1 ? 'col-span-2' : '');
+
 function Half({ icon, title, tone, n, i, setI, children, emptyText, prevLabel, nextLabel }) {
   const c = TONE[tone];
   return (
@@ -126,9 +227,19 @@ function Half({ icon, title, tone, n, i, setI, children, emptyText, prevLabel, n
  * the dock's own badge count now, in lib/verifyCount.js — one copy, so the
  * number on the icon and the cards behind it cannot disagree.
  */
+/* Who did the work, as the record names them. worked_by is stored as TEXT
+   ("Awaludin, Rudi"), not an array, so asking Array.isArray read every crew
+   as missing and the card fell back to reported_by, the conductor who keyed
+   it (Amri over Awaludin, Dec 2026). Both shapes are read, so an older row
+   or a phone that sent a list still names its crew. */
+export function crewNames(v) {
+  const list = Array.isArray(v) ? v : String(v || '').split(',');
+  return list.map((n) => String(n || '').trim()).filter(Boolean).join(', ');
+}
+
 export default function VerificationBoard({ onCount }) {
   const { permissions, staffName } = useAuth();
-  const { t } = useLang();
+  const { t, lang } = useLang();
 
   const mayDo = canDo(permissions, 'view');
   const mayMaint = canMaintain(permissions, 'view');
@@ -139,6 +250,14 @@ export default function VerificationBoard({ onCount }) {
   const [tp, setTp] = useState(null);          // [{ plot, qty, batches, missing }]
   const [di, setDi] = useState(0);
   const [ti, setTi] = useState(0);
+  const [mm, setMm] = useState(null);          // Mata Malam nights, see loadPendingNights
+  const [mi, setMi] = useState(0);
+  const [mmBusy, setMmBusy] = useState(false);
+  const [mmErr, setMmErr] = useState('');
+  const [mt, setMt] = useState(null);          // Work Maintenance records waiting, see loadPendingMaint
+  const [mti, setMti] = useState(0);
+  const [mtBusy, setMtBusy] = useState(false);
+  const [mtErr, setMtErr] = useState('');
   const [sheetFor, setSheetFor] = useState(null);   // { nursery, plotNames }
   /* Bumped when the worker popup CLOSES, which re-reads the delivery
      orders. See the effect below for why it is not a callback. */
@@ -187,21 +306,71 @@ export default function VerificationBoard({ onCount }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mayMaint]);
 
+  /* ── The Mata Malam nights ────────────────────────────────────────── */
+  useEffect(() => {
+    let live = true;
+    loadPendingNights(permissions).then((rows) => { if (live) setMm(rows); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mayMaint]);
+
+  /* ── Work Maintenance, the Verify Hub deck moved here ─────────────── */
+  useEffect(() => {
+    let live = true;
+    loadPendingMaint(permissions).then((rows) => { if (live) setMt(rows); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mayMaint]);
+
+  /* An answer takes the card off the list straight away -- the write either
+     landed or said so -- and a failure keeps the card and says why. */
+  async function onAnswerNight(n, answer, remark) {
+    if (mmBusy) return;
+    setMmBusy(true); setMmErr('');
+    try {
+      await verifyNight(n.loc, n.date, staffName, answer, remark);
+      setMm((rows) => (rows || []).filter((r) => !(r.loc === n.loc && r.date === n.date)));
+    } catch (e) {
+      setMmErr(t(e && e.message === NIGHT_REJECT_SETUP ? 'vrf.rejectSetup' : 'vrf.mmFailed'));
+    } finally {
+      setMmBusy(false);
+    }
+  }
+  async function onAnswerMaint(r, answer, remark) {
+    if (mtBusy) return;
+    setMtBusy(true); setMtErr('');
+    try {
+      if (answer === 'rejected') await rejectMaint(r.id, staffName, remark);
+      else await approveMaint(r.id, staffName);
+      setMt((rows) => (rows || []).filter((x) => x.id !== r.id));
+    } catch (e) {
+      setMtErr(t('vrf.mmFailed'));
+    } finally {
+      setMtBusy(false);
+    }
+  }
+
   /* A list that SHRANK under the card you are on -- answering a DO takes it
      off -- must not leave the stepper pointing past the end. */
   const nDo = (dos || []).length;
   const nTp = (tp || []).length;
   useEffect(() => { setDi((i) => clampIndex(i, nDo)); }, [nDo]);
   useEffect(() => { setTi((i) => clampIndex(i, nTp)); }, [nTp]);
+  const nMm = (mm || []).length;
+  useEffect(() => { setMi((i) => clampIndex(i, nMm)); }, [nMm]);
+  const mmCard = (mm || [])[clampIndex(mi, nMm)] || null;
+  const nMt = (mt || []).length;
+  useEffect(() => { setMti((i) => clampIndex(i, nMt)); }, [nMt]);
+  const mtCard = (mt || [])[clampIndex(mti, nMt)] || null;
 
   const doCard = (dos || [])[clampIndex(di, nDo)] || null;
   const tpCard = (tp || [])[clampIndex(ti, nTp)] || null;
 
-  const total = nDo + nTp;
+  const total = nDo + nTp + nMm + nMt;
   /* Still loading is not the same as nothing to do: a card that appears a
      second after the page has settled is one that reads as an alert. Held
      back until both halves have answered. */
-  const ready = dos !== null && tp !== null;
+  const ready = dos !== null && tp !== null && mm !== null && mt !== null;
   /* Reports the count up to whoever opened this window — FloatingDock's
      badge is read before this has loaded, off the lighter pendingVerifyCount()
      call; once the real rows are in, this is the figure the cards agree
@@ -341,6 +510,84 @@ export default function VerificationBoard({ onCount }) {
             </button>
           )}
         </Half>
+        {/* WORK MAINTENANCE, the Verify Hub deck moved here: one record a
+            card, approved with the tick or sent back with the cross and a
+            remark, the same two writes the hub made. */}
+        <div data-section="maintenance">
+          <Half
+            icon={<Icon name="tool" className="w-3.5 h-3.5 shrink-0" />} tone="amber" title={t('vrf.maint')} n={nMt} i={mti} setI={setMti}
+            emptyText={t('vrf.allDone')} prevLabel={t('vrf.prev')} nextLabel={t('vrf.next')}
+          >
+            {mtCard && (
+              <div>
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="font-mono font-black text-[16px] text-amber-800">{mtCard.plot_name || '—'}</span>
+                  <span className="text-[13px] font-bold text-slate-700 truncate">{mtCard._nursery || ''}</span>
+                </div>
+                <div className="text-[12px] font-bold text-slate-600 truncate">
+                  {workTypeLabel(workTypeByKey(mtCard.work_type), lang) || mtCard.jenis || mtCard.work_type}
+                  {mtCard.chemical ? ' · ' + mtCard.chemical : ''}
+                </div>
+                <div className="text-[12px] text-slate-400 truncate">
+                  {mtCard.work_date || '—'}
+                  {mtCard.batch_name ? ' · ' + mtCard.batch_name : ''}
+                  {mtCard.gps_distance_m ? ' · ' + (mtCard.gps_distance_m >= 1000 ? (mtCard.gps_distance_m / 1000).toFixed(2) + ' km' : Math.round(mtCard.gps_distance_m) + ' m') : ''}
+                </div>
+                <div className="mt-1 text-[12px] font-bold text-slate-500 truncate">
+                  {crewNames(mtCard.worked_by) || mtCard.reported_by || '—'}
+                </div>
+                <Answer key={mtCard.id} t={t} busy={mtBusy} err={mtErr}
+                  onOk={(rm) => onAnswerMaint(mtCard, 'approved', rm)}
+                  onNo={(rm) => onAnswerMaint(mtCard, 'rejected', rm)} />
+              </div>
+            )}
+          </Half>
+        </div>
+        {/* MATA MALAM, the row of the Monthly Night Watchman Record: the
+            night, its check-in times, done / total, and who guarded it.
+            It is the LAST section, and the last section takes the full
+            width only while the count is odd (lastSpan): three sections
+            read two over one, a fourth makes four equal boxes. */}
+        <div className={lastSpan(SECTION_COUNT)} data-section="mata-malam">
+          <Half
+            icon={<Icon name="moon" className="w-3.5 h-3.5 shrink-0" />} tone="indigo" title={t('vrf.mataMalam')} n={nMm} i={mi} setI={setMi}
+            emptyText={t('vrf.allDone')} prevLabel={t('vrf.prev')} nextLabel={t('vrf.next')}
+          >
+            {mmCard && (
+              <div>
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="font-mono font-black text-[14px] text-indigo-800 whitespace-nowrap shrink-0">{mmCard.date}</span>
+                  <span className="text-[14px] font-bold text-slate-700 truncate">{mmCard.loc}</span>
+                </div>
+                {/* The five times on ONE line, which half a phone can hold
+                    only without the tick and cross glyphs: the colour says
+                    it, and the hover names it. */}
+                <div className="mt-1.5 flex flex-nowrap gap-px" data-mm-times>
+                  {mmCard.times.map((tm) => (
+                    <span key={tm.time} title={t(tm.state === 'ok' ? 'vrf.mmOk' : tm.state === 'rain' ? 'vrf.mmRain' : 'vrf.mmNo') + (tm.reason ? ': ' + tm.reason : '')}
+                      className={`flex-1 min-w-0 text-center rounded-md border px-0 py-0.5 text-[9px] leading-tight font-bold tabular-nums tracking-tighter whitespace-nowrap overflow-hidden ${CHIP[tm.state] || CHIP.wait}`}>
+                      {clock(tm.time)}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-1.5 flex items-center gap-2 text-[12px]">
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${
+                    mmCard.state === 'no' ? 'bg-rose-50 text-rose-700'
+                      : mmCard.state === 'rain' ? 'bg-amber-50 text-amber-700'
+                        : 'bg-emerald-50 text-emerald-700'}`}>
+                    {t(mmCard.state === 'no' ? 'vrf.mmNo' : mmCard.state === 'rain' ? 'vrf.mmRain' : 'vrf.mmOk')}
+                  </span>
+                </div>
+                <div className="mt-1 text-[12px] font-bold text-slate-500 truncate">
+                  {mmCard.guards.length ? mmCard.guards.join(', ') : t('vrf.mmNobody')}
+                </div>
+                <Answer key={mmCard.loc + mmCard.date} t={t} busy={mmBusy} err={mmErr} remarkOn="approve"
+                  onOk={(rm) => onAnswerNight(mmCard, 'approved', rm)}
+                  onNo={(rm) => onAnswerNight(mmCard, 'rejected', rm)} />
+              </div>
+            )}
+          </Half>
+        </div>
       </div>
 
       <div className="px-1 py-1.5 text-[10px] font-bold text-slate-400">

@@ -61,7 +61,10 @@ export default function DoneSheet({ record, task, source, onClose }) {
     return () => { live = false; };
   }, [record.id, walked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const seconds = record.gps_started_at && record.gps_ended_at
+  // Time walked, paused minutes left out, where the record has it. Older
+  // records only have the span from Start to Stop, which includes pauses.
+  const seconds = record.gps_active_s != null ? record.gps_active_s
+    : record.gps_started_at && record.gps_ended_at
     ? (Date.parse(record.gps_ended_at) - Date.parse(record.gps_started_at)) / 1000
     : (track && track.started_at && track.ended_at
         ? (Date.parse(track.ended_at) - Date.parse(track.started_at)) / 1000

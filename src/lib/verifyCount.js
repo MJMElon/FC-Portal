@@ -16,6 +16,9 @@ import {
   TRANSPLANT_SETUP_NEEDED,
 } from '../modules/maintenance/transplantData.js';
 import { doIsMine, doNeedsWorkers, LOADING_WORKERS_FROM, plotsOwingJobs } from '../components/verify/pending.js';
+import { MM_VERIFY_FROM, nightsToVerify } from '../components/verify/watchman.js';
+import { supabase } from './supabase.js';
+import { awaitingVerify, loadMaintenanceData, setRejected, setVerified } from '../modules/maintenance/data.js';
 
 /* A delivery order whose loading gang was never named, SCOPED to the
    conductor own nurseries the way the transplanting half beside it always
@@ -101,6 +104,87 @@ export async function loadPendingTransplants(permissions) {
   }
 }
 
+/* A MATA MALAM NIGHT the Field Conductor has not verified yet — the row of
+   the Monthly Night Watchman Record, one card a night a location. Scoped to
+   the conductor own nurseries the way Maintenance is (UNN 1 and UNN1 are one
+   nursery through nurseryKey). The verifications are
+   mata_malam_night_checks (shared/RUN_ME_mata_malam_fc_verify.sql in the
+   office repository); a database without that table raises NOTHING, because
+   a card whose Verify can never be saved is a card that never goes away.
+   Fails soft to an empty list, like the two above. */
+export async function loadPendingNights(permissions) {
+  if (!canMaintain(permissions, 'view')) return [];
+  try {
+    const [s, l, c] = await Promise.all([
+      supabase.from('mata_malam_settings').select('settings').eq('id', 1).maybeSingle(),
+      supabase.from('mata_malam_logs')
+        .select('location, point, shift_date, slot, status, worker_name, reason')
+        .gte('shift_date', MM_VERIFY_FROM).limit(20000),
+      supabase.from('mata_malam_night_checks').select('location, shift_date')
+        .gte('shift_date', MM_VERIFY_FROM).limit(20000),
+    ]);
+    if (s.error || l.error || c.error) return [];
+    const allowed = allowedNurseries(permissions, 'maintenance');
+    const mine = allowed === null ? null : new Set(allowed.map(nurseryKey));
+    const checked = new Set((c.data || []).map((r) => nurseryKey(r.location) + '|' + r.shift_date));
+    return nightsToVerify({ settings: (s.data && s.data.settings) || {}, logs: l.data || [], checked, mine });
+  } catch (e) {
+    return [];
+  }
+}
+
+/* The FC answers one night: approve (the tick) or reject (the cross). Only a
+   night NOT completed reaches him (a completed one is approved by itself),
+   so an APPROVAL is the decision that needs a reason: it carries a remark,
+   refused here as well as on the card. A reject needs none. Who answered
+   comes off the session on the database side; the name is what the office
+   report prints. A night already answered by somebody else is not an
+   error: it has been answered. A database without the status column
+   (shared/RUN_ME_mata_malam_night_reject.sql) REFUSES a reject rather than
+   saving it as an approval. */
+export const NIGHT_REJECT_SETUP = 'NIGHT_REJECT_SETUP';
+export async function verifyNight(loc, date, name, answer = 'approved', remark = '') {
+  const rejected = answer === 'rejected';
+  const rm = String(remark || '').trim();
+  if (!rejected && !rm) throw new Error('REMARK_NEEDED');
+  const row = { location: loc, shift_date: date, verified_name: name || null,
+    status: rejected ? 'rejected' : 'approved', remark: rm || null };
+  let { error } = await supabase.from('mata_malam_night_checks').insert(row);
+  if (error && /status|remark/.test(String(error.message || '')) && /column|schema/i.test(String(error.message || ''))) {
+    if (rejected) throw new Error(NIGHT_REJECT_SETUP);
+    ({ error } = await supabase.from('mata_malam_night_checks')
+      .insert({ location: loc, shift_date: date, verified_name: name || null }));
+  }
+  if (error && error.code !== '23505') throw error;
+}
+
+/* WORK MAINTENANCE records a worker or an FC sent up and nobody has verified
+   yet: the Verify Hub deck, moved into this window. The same read the
+   Maintenance module uses (loadMaintenanceData) and the same rule
+   (awaitingVerify), scoped to the conductor own nurseries by the PLOT the way
+   that module places a record. Only for somebody who may verify. */
+export async function loadPendingMaint(permissions) {
+  if (!canMaintain(permissions, 'verify')) return [];
+  try {
+    const { plots, records } = await loadMaintenanceData();
+    const byPlot = new Map();
+    (plots || []).forEach((p) => { if (p.plot_name && p.nursery_name) byPlot.set(nurseryKey(p.plot_name), nurseryKey(p.nursery_name)); });
+    const allowed = allowedNurseries(permissions, 'maintenance');
+    const mine = allowed === null ? null : new Set(allowed.map(nurseryKey));
+    return awaitingVerify(records || [])
+      .map((r) => ({ ...r, _nursery: byPlot.get(nurseryKey(r.plot_name)) || nurseryKey(r.nursery_name) }))
+      .filter((r) => !mine || mine.has(r._nursery))
+      .sort((a, b) => String(b.work_date || '').localeCompare(String(a.work_date || '')) || (b.id - a.id));
+  } catch (e) {
+    return [];
+  }
+}
+export function approveMaint(id, name) { return setVerified(id, name); }
+export function rejectMaint(id, name, remark) {
+  if (!String(remark || '').trim()) return Promise.reject(new Error('REMARK_NEEDED'));
+  return setRejected(id, name, String(remark).trim());
+}
+
 /* The badge only — FloatingDock's own count, read before anybody has
    opened the window. Fails soft to null (no badge), the same shape
    pendingCases() answers Nelos with, so a read that could not be reached
@@ -108,11 +192,13 @@ export async function loadPendingTransplants(permissions) {
 export async function pendingVerifyCount(permissions) {
   if (!canDo(permissions, 'view') && !canMaintain(permissions, 'view')) return 0;
   try {
-    const [{ dos }, tp] = await Promise.all([
+    const [{ dos }, tp, mm, mt] = await Promise.all([
       loadPendingDOs(permissions),
       loadPendingTransplants(permissions),
+      loadPendingNights(permissions),
+      loadPendingMaint(permissions),
     ]);
-    return dos.length + tp.length;
+    return dos.length + tp.length + mm.length + mt.length;
   } catch (e) {
     return null;
   }

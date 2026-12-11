@@ -82,6 +82,18 @@ export async function getTile(key) {
   }
 }
 
+/** Whether a tile is kept, WITHOUT touching it. The prefetch asks this of
+    every tile of a nursery, and stamping each as just-drawn would make the
+    whole estate look like working ground to the LRU. Never throws. */
+export async function hasTile(key) {
+  try {
+    const n = await tx('readonly', (s) => s.count(key));
+    return n > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
 /** Keep a tile. Never throws, for the same reason. */
 export async function putTile(key, blob) {
   try {

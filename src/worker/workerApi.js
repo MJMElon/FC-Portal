@@ -113,6 +113,12 @@ export async function submitMaintenance(token, payload) {
   return unwrap(await supabase.rpc('worker_submit_maint', { p_token: token, p_payload: payload }));
 }
 
+/** The seconds walked on a track this worker just saved. See RUN_ME_gps_active_time.sql. */
+export async function setTrackActive(token, id, seconds) {
+  return unwrap(await supabase.rpc('worker_set_track_active',
+    { p_token: token, p_id: id, p_seconds: seconds }));
+}
+
 /**
  * A ticket to upload photos with.
  *
@@ -213,6 +219,15 @@ export async function maintRecords(token, limit = 500) {
 /** The office's maintenance plan for the nurseries inside the boundary. */
 export async function schedules(token) {
   return unwrap(await supabase.rpc('worker_schedules', { p_token: token })) || [];
+}
+
+/* The rows a Field Conductor added to a month the office never planned.
+   Scoped by PLOT inside worker_extra_tasks and not merely by nursery:
+   worker_submit_maint refuses a save against a plot worker_plots does not
+   return, so a row offered outside the boundary is a plot somebody walks and
+   is then refused for, AFTER the walk. */
+export async function extraTasks(token) {
+  return unwrap(await supabase.rpc('worker_extra_tasks', { p_token: token })) || [];
 }
 
 export async function roster(token) {

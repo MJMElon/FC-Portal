@@ -125,15 +125,23 @@ export function pointHolding(p, code) {
    a real collection whatever else happens -- and works out again every
    figure that hangs off the count, so a card reset below its quantity
    is no longer "complete" and sounds again when it is. */
-export function dropSeals(cur, shouldDrop, qty) {
+export function dropSeals(cur, shouldDrop, qty, opts) {
   const base = dedupeProgress(cur || defaultProgress());
-  const onDO = new Set(sealsAlreadyOnDO(base).map(barcodeKey));
+  const onDOList = sealsAlreadyOnDO(base);
+  const onDO = new Set(onDOList.map(barcodeKey));
+  const evenOnDO = !!(opts && opts.evenOnDO);
   const gone = new Set();
   for (const raw of base.seen || []) {
     const code = barcodeKey(raw);
-    if (code && !onDO.has(code) && shouldDrop(code)) gone.add(code);
+    if (code && (evenOnDO || !onDO.has(code)) && shouldDrop(code, onDO.has(code))) gone.add(code);
   }
   if (!gone.size) return { progress: base, dropped: [] };
+  /* A seal taken off that the phone had on a DO comes off that list too,
+     written out as a list so an old card counted by issuedQty does not
+     shift onto the next seals. */
+  const doSeals = onDOList.some((c) => gone.has(barcodeKey(c)))
+    ? onDOList.filter((c) => !gone.has(barcodeKey(c)))
+    : base.doSeals;
   const seen = (base.seen || []).filter((c) => !gone.has(barcodeKey(c)));
   const pointOf = { ...(base.pointOf || {}) };
   gone.forEach((c) => { delete pointOf[c]; });
@@ -147,6 +155,7 @@ export function dropSeals(cur, shouldDrop, qty) {
       scans: (base.scans || []).filter((s) => !gone.has(barcodeKey(s && s.code))),
       unique,
       pointOf,
+      ...(doSeals !== base.doSeals ? { doSeals } : {}),
       over: Math.max(0, unique - q),
       overFired: unique > q ? !!base.overFired : false,
       completedFired: reached ? !!base.completedFired : false,
@@ -180,15 +189,22 @@ export function resetPoint(cur, codes, qty) {
    are judged -- never this phone's, never an unassigned one, because a
    queued seal must never be dropped. A seal on a DO is never dropped
    (dropSeals). */
-export function reconcileWithServer(cur, rows, myId, qty, waiting) {
+export function reconcileWithServer(cur, rows, myId, qty, waiting, doQueued) {
   const onServer = new Set((rows || []).map((r) => barcodeKey(r && r.barcode)));
   const pointOf = (cur && cur.pointOf) || {};
-  return dropSeals(cur, (code) => {
+  /* A SEAL THE PHONE HAS ON A DO, AND THE TABLE HAS NOT GOT AT ALL, is a
+     DO that was deleted (with its scan rows) -- every seal on a real DO has
+     a row. It comes off too, unless a DO of this order is still waiting on
+     this phone to be sent, when the server has simply not heard of it yet.
+     doQueued undefined is a caller that cannot say: nothing on a DO moves. */
+  const freeOnDO = doQueued === false && !!waiting;
+  return dropSeals(cur, (code, onDO) => {
     if (onServer.has(code)) return false;
+    if (onDO) return freeOnDO && !waiting.has(code);
     if (waiting) return !waiting.has(code);
     const id = pointOf[code] || NO_POINT;
     return id !== NO_POINT && id !== myId;
-  }, qty);
+  }, qty, { evenOnDO: freeOnDO });
 }
 
 /* WHAT THIS PHONE ISSUES ON ITS DO: the seals it scanned itself that are not

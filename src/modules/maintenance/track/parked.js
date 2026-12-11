@@ -15,8 +15,7 @@
  * the page was away, so the minutes in between have no fixes; carrying on
  * silently would draw a straight line across them and call it walked. The
  * person presses Resume, and the gap in the line is the truth about what
- * happened. (A step over MAX_STEP_M is dropped by `addFix` anyway, so the gap
- * is a gap rather than a kilometre of invented distance.)
+ * happened.)
  *
  * Every read and write is wrapped. A phone with storage blocked must still be
  * able to walk a track; it just cannot survive being killed.

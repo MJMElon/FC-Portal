@@ -3,10 +3,11 @@ import { useLang } from '../../context/LanguageContext.jsx';
 import { localeOf, shortDate } from '../../lib/day.js';
 import { didTheWork } from './helpers.js';
 import { workTypeByKey, workTypeLabel } from './data.js';
-import { formatDistance, mapsUrl } from './track/track.js';
+import { formatDistance, formatDuration, mapsUrl } from './track/track.js';
 import { tintOf } from './tints.js';
 import WorkIcon from './WorkIcons.jsx';
 import Icon from '../../components/Icon.jsx';
+import PhotoViewer from '../../components/PhotoViewer.jsx';
 import { numText } from '../../lib/numberText.js';
 
 /* Leaflet is most of a megabyte. A list of records that nobody opens a track
@@ -68,6 +69,8 @@ export default function RecordCard({
   const who = didTheWork(r, workerNames);
   const wt = workTypeByKey(r.work_type);
   const [mapOpen, setMapOpen] = useState(false);
+  const [photoAt, setPhotoAt] = useState(null);
+  const photos = String(r.photo_urls || "").split(",").map((u) => u.trim()).filter(Boolean);
   /* THE WALK IS NOT IN THE LIST'S READ any more — see loadMaintenanceData,
      which carries the summary columns and leaves gps_track behind so it can
      load three months instead of five days. So whether there IS a track is
@@ -204,6 +207,9 @@ export default function RecordCard({
             >
               <span aria-hidden="true"><Icon name="map" className="w-3.5 h-3.5 inline-block" /></span>
               {r.gps_distance_m != null && formatDistance(r.gps_distance_m)}
+              {r.gps_active_s != null && (
+                <span className="text-slate-400">· {formatDuration(r.gps_active_s)}</span>
+              )}
               {r.gps_points != null && (
                 <span className="text-slate-400">· {t('mt.trkPointsN', { n: numText(Number(r.gps_points)) })}</span>
               )}
@@ -236,16 +242,23 @@ export default function RecordCard({
               )}
             </a>
           ) : null}
-          {r.photo_urls && (
+          {photos.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {String(r.photo_urls).split(',').map((u) => u.trim()).filter(Boolean).map((u) => (
-                // Opens full size in a new tab; the card only needs a thumbnail.
-                <a key={u} href={u} target="_blank" rel="noreferrer">
+              {photos.map((u, pi) => (
+                // Pops out over the page; a ctrl-click still opens the file.
+                <a key={u} href={u} target="_blank" rel="noreferrer"
+                   onClick={(e) => {
+                     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+                     e.preventDefault(); setPhotoAt(pi);
+                   }}>
                   <img src={u} alt="" loading="lazy"
                        className="w-[42px] h-[42px] object-cover rounded-[9px] border border-slate-200" />
                 </a>
               ))}
             </div>
+          )}
+          {photoAt != null && (
+            <PhotoViewer urls={photos} start={photoAt} onClose={() => setPhotoAt(null)} />
           )}
         </div>
 
@@ -342,7 +355,8 @@ export default function RecordCard({
               <TrackMap
                 viewOnly
                 initial={{ track: own || track, distance_m: r.gps_distance_m,
-                           started_at: r.gps_started_at, ended_at: r.gps_ended_at }}
+                           started_at: r.gps_started_at, ended_at: r.gps_ended_at,
+                           active_s: r.gps_active_s }}
                 onClose={() => setMapOpen(false)}
                 onDone={() => setMapOpen(false)}
               />

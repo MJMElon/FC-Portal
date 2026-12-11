@@ -25,7 +25,10 @@ import {
 } from './track.js';
 import { cachedBoundaries, loadSiteBoundaries } from '../../../lib/siteBoundary.js';
 import { holdScreenAwake } from '../../../lib/screenWake.js';
-import { MAP_TRACK_KEY, clearParked, park, stillFresh, unpark } from './parked.js';
+import { MAP_TRACK_KEY, stillFresh } from './parked.js';
+import { dropTrack, loadTrack, saveTrack } from '../../../lib/trackStore.js';
+import { subscribeFix } from '../../../worker/trackWatch.js';
+import { prefetchSiteTiles } from './tilePrefetch.js';
 
 /**
  * What a parked walk has to be before it is offered back.
@@ -158,9 +161,8 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     if (initial && initial.track) {
       return { points: initial.track, distance: initial.distance_m || 0, startedAt: initial.started_at };
     }
-    if (viewOnly) return { points: [], distance: 0, startedAt: null };
-    const back = unpark(MAP_TRACK_KEY, cameBackUsable);
-    if (back) return { points: back.points, distance: back.distance || 0, startedAt: back.startedAt };
+    /* A walk parked by the page before is read back in the effect below,
+       once IndexedDB has answered. Starting empty is the safe first frame. */
     return { points: [], distance: 0, startedAt: null };
   });
   const [recording, setRecording] = useState(false);
@@ -176,6 +178,10 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
   const stopHeadingRef = useRef(null);
   const lastFixAtRef = useRef(null);
   const startedAtMsRef = useRef(null);
+  /* Time the walk was NOT being recorded: the stretches the page was away and
+     the walk came back parked. Taken off the clock and off the time walked, so
+     a walk resumed after the phone was locked reads as the time it was walked. */
+  const pausedMsRef = useRef(0);
   const recordingRef = useRef(false);
   recordingRef.current = recording;
 
@@ -235,6 +241,11 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     return () => { dead = true; };
   }, []);
 
+  /* With signal, keep the whole nursery's picture on the phone, so the next
+     time this map is opened in a plot with none it is not blank. At most
+     once every twelve hours; see tilePrefetch.js. */
+  useEffect(() => { prefetchSiteTiles(loadSiteBoundaries); }, []);
+
   // ── the position, watched for as long as this is open ──
   useEffect(() => {
     // Somebody else is watching and handing the fix in; see the note above.
@@ -243,13 +254,10 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
       flash(t('mt.gpsNone'));
       return undefined;
     }
-    const id = navigator.geolocation.watchPosition(
-      (pos) => {
-        const c = pos.coords || {};
-        const next = {
-          lat: c.latitude, lng: c.longitude,
-          accuracy: c.accuracy == null ? null : Math.round(c.accuracy),
-        };
+    /* One watch for the whole phone, shared with the worker walk — see
+       trackWatch.js. Subscribing is how this map gets fixes; it does not start
+       a second watch of its own. */
+    const unsubscribe = subscribeFix((next) => {
         setOwnFix(next);
         /* The moment a position ARRIVED, which is a different thing from the
            moment one was kept: a fix dropped for being weak still proves the
@@ -269,18 +277,26 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
             return { ...s, ...r };
           });
         }
-      },
-      (err) => flash(err && err.code === 1 ? t('mt.gpsDenied') : t('mt.gpsUnavailable')),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
-    );
-    return () => navigator.geolocation.clearWatch(id);
+    });
+    return unsubscribe;
   }, [watchOwn]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* A walk parked when the page was let go comes back by itself, as Night
+     Watchman's does, as soon as there is a fix to walk from. Once only: after
+     that, a walk that is paused on purpose stays paused. */
+  const autoResumed = useRef(false);
+  useEffect(() => {
+    if (autoResumed.current || viewOnly || initial || !watchOwn) return;
+    if (!restored || recording || !state.points.length || !mayStart(ownFix)) return;
+    autoResumed.current = true;
+    resumeRecording();
+  }, [restored, recording, ownFix, viewOnly, initial, watchOwn]);
 
   // ── the clock, while recording ──
   useEffect(() => {
     if (!recording) return undefined;
     const id = setInterval(
-      () => setElapsed((Date.now() - (startedAtMsRef.current || Date.now())) / 1000), 1000);
+      () => setElapsed((Date.now() - (startedAtMsRef.current || Date.now()) - pausedMsRef.current) / 1000), 1000);
     return () => clearInterval(id);
   }, [recording]);
 
@@ -310,19 +326,28 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
   useEffect(() => {
     if (viewOnly) return;
     if (!state.points.length) return;
-    park(MAP_TRACK_KEY, {
+    saveTrack(MAP_TRACK_KEY, {
       points: state.points, distance: state.distance,
       startedAt: state.startedAt, parkedAt: new Date().toISOString(),
+      pausedMs: pausedMsRef.current,
     });
   }, [viewOnly, state]);
 
   /* Said once, on the way in, and only where one actually came back. */
   useEffect(() => {
-    if (viewOnly || initial) return;
-    const back = unpark(MAP_TRACK_KEY, cameBackUsable);
-    if (!back) { clearParked(MAP_TRACK_KEY); return; }   // stale or unreadable: gone for good
-    setRestored(back.parkedAt || null);
-    flash(t('mt.trkCameBack', { n: back.points.length }));
+    if (viewOnly || initial) return undefined;
+    let live = true;
+    loadTrack(MAP_TRACK_KEY).then((back) => {
+      if (!live || !back) return;
+      if (!cameBackUsable(back)) { dropTrack(MAP_TRACK_KEY); return; }   // stale or unreadable: gone for good
+      // Only if nothing has been walked since the page opened.
+      setState((s) => (s.points.length ? s
+        : { points: back.points, distance: back.distance || 0, startedAt: back.startedAt }));
+      pausedMsRef.current = Number(back.pausedMs) || 0;
+      setRestored(back.parkedAt || null);
+      flash(t('mt.trkCameBack', { n: back.points.length }));
+    });
+    return () => { live = false; };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── draw the dot, the accuracy ring, and the line ──
@@ -394,6 +419,23 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     }, 80);
     return () => clearTimeout(id);
   }, [state.points]);
+
+  /* A map opened with nothing walked yet goes to where the phone IS, once,
+     at the walking zoom. It used to wait at zoom 5 over half of Malaysia
+     until somebody pressed Find Me — which with signal reads as "no fix
+     yet", and with NO signal is a grey screen, because the only tiles kept
+     on the phone are the nursery ones (tilePrefetch.js). That grey screen is
+     what "没有line就不能跑地图" was looking at. A walk being drawn is placed by
+     the fit above instead, and this is done once (`placed`), so a person who
+     moves the map afterwards is never pulled back. */
+  const placed = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || placed.current || fitted.current || !fix) return;
+    if ((state.points || []).length) return;
+    placed.current = true;
+    map.setView([fix.lat, fix.lng], WORK_ZOOM, { animate: false });
+  }, [fix, state.points]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Following somebody else's walk. Depends on the LENGTH and the distance
      rather than on `live` itself: the caller builds a fresh object every
@@ -471,7 +513,7 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     setStalled(0);
     setWhy(null);
     setRestored(null);
-    clearParked(MAP_TRACK_KEY);
+    dropTrack(MAP_TRACK_KEY);
     setState({ points: [], distance: 0, startedAt: new Date().toISOString() });
     setRecording(true);
     /* The screen lock is held by an effect on `recording`, not asked for here.
@@ -485,6 +527,9 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
      claim a time it was not recorded at. */
   function resumeRecording() {
     if (!mayStart(fix) || !state.points.length) return;
+    /* The minutes between the walk being parked and Resume were not walked, so
+       they come off the clock. A walk that was never parked adds nothing. */
+    if (restored) pausedMsRef.current += Math.max(0, Date.now() - Date.parse(restored));
     startedAtMsRef.current = Date.parse(state.startedAt) || Date.now();
     lastFixAtRef.current = Date.now();
     setStalled(0);
@@ -495,12 +540,17 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
 
   function stopRecording() {
     setRecording(false);
-    const payload = trackPayload({ ...state, startedAt: state.startedAt });
+    const now = Date.now();
+    const payload = trackPayload({
+      ...state, startedAt: state.startedAt,
+      endedAt: new Date(now).toISOString(),
+      active_s: Math.max(0, Math.round((now - (Date.parse(state.startedAt) || now) - pausedMsRef.current) / 1000)),
+    });
     if (!payload) { flash(t('mt.trkNothingWalked')); return; }
     /* Handed to the record, so there is nothing left to survive. A parked
        walk left behind here would come back on the NEXT job and read as that
        one — which is worse than losing it. */
-    clearParked(MAP_TRACK_KEY);
+    dropTrack(MAP_TRACK_KEY);
     onDone(payload);
   }
 
@@ -620,7 +670,9 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
           </div>
           <div className="text-right">
             <div className="text-[15px] font-black tabular-nums leading-none">
-              {formatDuration(recording ? elapsed : (state.points.length ? state.points[state.points.length - 1][2] : 0))}
+              {formatDuration(recording ? elapsed
+                : (initial && initial.active_s != null ? initial.active_s
+                   : (state.points.length ? state.points[state.points.length - 1][2] : 0)))}
             </div>
             <div className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-1">
               {t('mt.trkPointsN', { n: state.points.length })}

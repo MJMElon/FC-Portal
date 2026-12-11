@@ -52,6 +52,14 @@ export default function WeekBoard({
      which is the difference between a conductor going home and a conductor
      finding some signal. */
   noPlan = false,
+  /* THE REASON THE DIAL'S OWN RULE HAD TO BEND. "Nothing due is nothing to
+     record, so the column is not a target" was right for as long as the form
+     could only confirm what the office had planned. A Field Conductor who
+     may ADD a plot needs to reach exactly the sheet with no plots on it —
+     a job the office planned nothing for is the likeliest place a row is
+     missing — so for him an empty column is a door and not a dead end.
+     Still greyed, because nothing is due; simply pressable. */
+  canAdd = false,
 }) {
   const { t, lang } = useLang();
   const wkCounts = counts || {};
@@ -108,11 +116,13 @@ export default function WeekBoard({
               key={wt.key}
               type="button"
               // Nothing due is nothing to record, so the column is not a
-              // target — a form listing no plots is a dead end.
-              disabled={!total}
+              // target — a form listing no plots is a dead end. Unless the
+              // person may add one: see `canAdd`.
+              disabled={!total && !canAdd}
               onClick={() => onOpen(week, wt)}
               className={`flex flex-col items-center rounded-2xl py-1.5 transition ${
-                total ? 'hover:bg-slate-50 active:scale-[.97] cursor-pointer' : 'opacity-50 cursor-default'}`}
+                total ? 'hover:bg-slate-50 active:scale-[.97] cursor-pointer'
+                      : `opacity-50 ${canAdd ? 'hover:bg-slate-50 active:scale-[.97] cursor-pointer' : 'cursor-default'}`}`}
             >
               <ProgressDial
                 pct={pct}

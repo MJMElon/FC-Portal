@@ -144,6 +144,24 @@ export function cachedSchedules(workerId, monthLabel) {
   return { rows: hit.rows, at: Number(hit.at) || 0 };
 }
 
+/* The rows a Field Conductor added to a month the office never planned.
+   Kept beside the plan because that is what they ARE once merged: part of
+   the to-do list, and a list that is shorter with no signal than it was with
+   one is a job nobody records. */
+export function cacheExtraTasks(workerId, monthLabel, rows) {
+  const base = mine(read(), workerId) || {};
+  const extras = base.extras || {};
+  extras[monthLabel || ''] = { at: Date.now(), rows: rows || [] };
+  write({ ...base, workerId: workerId == null ? null : workerId, extras });
+}
+
+export function cachedExtraTasks(workerId, monthLabel) {
+  const raw = mine(read(), workerId);
+  const hit = raw && raw.extras && raw.extras[monthLabel || ''];
+  if (!hit || !Array.isArray(hit.rows)) return null;
+  return { rows: hit.rows, at: Number(hit.at) || 0 };
+}
+
 /** What is standing in each plot. A Map on the way in and out. */
 export function cacheBatches(workerId, map) {
   const base = mine(read(), workerId) || {};
