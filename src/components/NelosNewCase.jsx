@@ -19,9 +19,7 @@
                   nelos_categories.module_key — the whole point of that
                   column. The FC should not be offering "Height Shortfall"
                   to the auditor.
-     PIC          the people pinned to that system in nelos_handlers, by
-                  name. Optional: a case with nobody on it is the system's
-                  to pick up, which is how the queue is meant to work.
+     (No PIC: the office took it off, Dec 2026. The system's handlers all see it.)
      Nursery      then the plots that nursery actually has.
      Photo        one picture, into the public nelos-photos bucket.
      Remarks      what you saw.
@@ -89,11 +87,9 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
   const loc = lang === 'ms' ? 'ms-MY' : 'en-MY';
   const [modules, setModules] = useState(FALLBACK_MODULES);
   const [cats, setCats] = useState([]);
-  const [people, setPeople] = useState([]);
 
   const [assignTo, setAssignTo] = useState('');
   const [work, setWork] = useState('');
-  const [pic, setPic] = useState('');
   const [nursery, setNursery] = useState('');
   const [plot, setPlot] = useState('');
   /* Starts as the four ranges so the picker works on the first paint, and
@@ -119,10 +115,9 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
 
-  /* Systems, case titles and people, all three read once. Each fails on its
-     own terms: no modules leaves the five above, no categories turns Work
-     into a free-text line, no people leaves the case unassigned — which is
-     a valid case, not a blocked form. */
+  /* Systems and case titles, read once. Each fails on its own terms: no
+     modules leaves the five above, no categories turns Work into a
+     free-text line. Neither blocks the form. */
   useEffect(() => {
     let alive = true;
 
@@ -158,25 +153,6 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
         setCats(data || []);
       }, () => {});
 
-    /* nelos_handlers, not the nelos_people() RPC: that one is admin-only,
-       and anybody entitled to raise a case needs to be able to name who
-       should get it. The table is readable by any authenticated user and
-       carries the pin this needs. */
-    /* nelos_seat_holders first: every seat, home AND the other systems a
-       person sits in (shared/RUN_ME_nelos_handler_many_systems.sql in the
-       office repository). A database before that file has no view, and the
-       old table answers. */
-    supabase
-      .from('nelos_seat_holders')
-      .select('user_id,full_name,email,primary_module')
-      .then(({ data, error }) => (error
-        ? supabase.from('nelos_handlers').select('user_id,full_name,email,primary_module')
-        : { data, error }))
-      .then(({ data, error }) => {
-        if (!alive || error) return;
-        setPeople(data || []);
-      }, () => {});
-
     return () => { alive = false; };
   }, []);
 
@@ -184,20 +160,10 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
   useEffect(() => () => { if (photo?.url) URL.revokeObjectURL(photo.url); }, [photo]);
 
   const worksFor = assignTo ? cats.filter((c) => c.module_key === assignTo) : [];
-  /* Sorted by name inside the system, which is what makes a list of people
-     scannable — the pin decides who is in it, the name decides the order. */
-  const picsFor = assignTo
-    ? people
-        .filter((p) => p.primary_module === assignTo)
-        .map((p) => ({ id: p.user_id, name: p.full_name || p.email || 'Unnamed' }))
-        .sort((a, b) => a.name.localeCompare(b.name))
-    : [];
-
-  /* Changing the system invalidates the two answers that hang off it. */
+  /* Changing the system invalidates the work, which hangs off it. */
   function pickAssignTo(key) {
     setAssignTo(key);
     setWork('');
-    setPic('');
   }
 
   const chosen = () => worksFor.find((x) => x.name === work);
@@ -301,7 +267,6 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
         photoUrl = supabase.storage.from('nelos-photos').getPublicUrl(path).data.publicUrl;
       }
 
-      const picRow = picsFor.find((p) => p.id === pic);
       const { data, error } = await raiseCase({
         title,
         description: remarks,
@@ -309,8 +274,6 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
         priority: priorityFromWork(),
         source,
         assignedModule: assignTo,
-        assigneeId: picRow?.id || null,
-        assigneeName: picRow?.name || null,
         dueDate: dueFromWork(),
         photoUrl,
         nursery: nursery || null,
@@ -366,14 +329,6 @@ export default function NelosNewCase({ source = 'scan', me, onBack, onDone }) {
         <input id="nnc-work" ref={titleRef} className={FIELD} disabled={!assignTo}
           placeholder={assignTo ? t('nel.noTitles') : t('nel.systemFirst')} />
       )}
-
-      <label className={LABEL} htmlFor="nnc-pic">{t('nel.pic')}</label>
-      <CfSelect id="nnc-pic" value={pic} onChange={(e) => setPic(e.target.value)} disabled={!assignTo}>
-        <option value="">
-          {assignTo && !picsFor.length ? t('nel.noPeople') : t('nel.anyone')}
-        </option>
-        {picsFor.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </CfSelect>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
