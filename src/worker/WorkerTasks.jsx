@@ -161,6 +161,18 @@ export default function WorkerTasks() {
 
   useEffect(() => { reload(); refreshPending(); }, [reload, refreshPending]);
 
+  /* The satellite picture of this worker's nurseries, kept on the phone while
+     there is signal, so the map is not blank in a plot with none. Only for a
+     worker who has the map at all; background, never blocks the list. See
+     track/tilePrefetch.js. Dynamic, because that file brings Leaflet. */
+  useEffect(() => {
+    if (!mayGps || !online) return;
+    import('../modules/maintenance/track/tilePrefetch.js')
+      .then((m) => import('../lib/siteBoundary.js')
+        .then((sb) => m.prefetchSiteTiles(sb.loadSiteBoundaries)))
+      .catch(() => {});
+  }, [mayGps, online]);
+
   /* Anything the outbox is still holding counts as done. Without this a
      worker who finished a plot with no signal sees it back on the list and
      does it twice — which is the one failure this screen must not have. */

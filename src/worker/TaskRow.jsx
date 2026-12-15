@@ -137,7 +137,8 @@ export default function TaskRow({
         onPointerCancel={up}
         onClick={click}
         style={{ touchAction: 'pan-y' }}
-        className={`relative bg-white rounded-2xl px-3.5 py-3 overflow-hidden
+        className={`relative bg-white rounded-2xl px-4 py-4 overflow-hidden
+                    flex flex-col min-h-[calc((100dvh-180px)/3)]
                     shadow-[0_2px_10px_rgba(0,0,0,.05)] select-none border
                     ${sentBack ? 'border-rose-300' : 'border-slate-200'}
                     ${busy ? 'opacity-60' : ''}`}
@@ -150,7 +151,7 @@ export default function TaskRow({
             because "work not finished" and "wrong plot" send somebody to do
             very different things. */}
         {sentBack && (
-          <div className="-mx-3.5 -mt-3 mb-3 px-3.5 py-2 rounded-t-2xl bg-rose-50 border-b border-rose-200">
+          <div className="-mx-4 -mt-4 mb-3 px-4 py-2 rounded-t-2xl bg-rose-50 border-b border-rose-200">
             <div className="text-[10px] font-black uppercase tracking-widest text-rose-700">
               {t('wk.sentBack')}
             </div>
@@ -162,27 +163,27 @@ export default function TaskRow({
         )}
 
         <div className="flex items-start gap-3">
-          <span className={`w-11 h-11 rounded-2xl grid place-items-center shrink-0 ${tone.bg}`}>
-            <WorkIcon workKey={task.workTypeKey} className={`w-7 h-7 ${tone.fg}`} />
+          <span className={`w-14 h-14 rounded-2xl grid place-items-center shrink-0 ${tone.bg}`}>
+            <WorkIcon workKey={task.workTypeKey} className={`w-9 h-9 ${tone.fg}`} />
           </span>
 
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline gap-2">
-              <span className="text-[17px] font-black text-slate-800 leading-none">{task.plot}</span>
+              <span className="text-[26px] font-black text-slate-800 leading-none">{task.plot}</span>
               {task.nursery && (
-                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest truncate">
+                <span className="text-[12px] font-black text-slate-400 uppercase tracking-widest truncate">
                   {task.nursery}
                 </span>
               )}
             </div>
-            <div className={`text-[12px] font-black mt-1 leading-tight ${tone.fg}`}>
+            <div className={`text-[16px] font-black mt-1.5 leading-tight ${tone.fg}`}>
               {workTypeLabel(wt, lang)}
             </div>
             {/* The chemical and its dose, exactly as the office planned them.
                 Nobody types this — that is what makes the row a to-do and not
                 a form. */}
             {task.chemical && (
-              <div className="text-[12px] font-bold text-slate-500 mt-0.5 leading-snug break-words">
+              <div className="text-[15px] font-bold text-slate-500 mt-1 leading-snug break-words">
                 {task.chemical}
               </div>
             )}
@@ -208,7 +209,7 @@ export default function TaskRow({
                 begin it. */}
             {onTogglePlot && task.replants && task.replants.length > 0 && (
               <div className="mt-2.5" onClick={(e) => e.stopPropagation()}>
-                <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                <div className="text-[12px] font-black uppercase tracking-widest text-slate-400">
                   {t('wk.whichPlots')}
                 </div>
                 <div className="mt-1.5 flex gap-1.5 flex-wrap">
@@ -224,7 +225,7 @@ export default function TaskRow({
                         onClick={() => onTogglePlot(name)}
                         disabled={busy}
                         aria-pressed={on}
-                        className={`text-[12px] font-black rounded-xl px-3 py-2 border transition-colors ${
+                        className={`text-[15px] font-black rounded-xl px-4 py-3 border transition-colors ${
                           on ? 'bg-emerald-600 border-emerald-600 text-white'
                              : 'bg-white border-slate-300 text-slate-500'}`}
                       >
@@ -240,7 +241,7 @@ export default function TaskRow({
               <div className="mt-2 flex items-center gap-2 flex-wrap">
                 <span className={`w-2 h-2 rounded-full shrink-0 ${
                   session.status === 'running' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                <span className="text-[12px] font-black text-slate-700 tabular-nums">
+                <span className="text-[15px] font-black text-slate-700 tabular-nums">
                   {formatDistance(session.distance)} · {formatDuration(elapsed)}
                 </span>
                 <span className="text-[10px] font-bold text-slate-400 tabular-nums">
@@ -271,7 +272,7 @@ export default function TaskRow({
             start it. A drag that leaves a button never becomes a click on it,
             so both gestures still work. */}
         <div
-          className={`mt-3 flex gap-2 [&>button]:flex-1 transition-opacity ${
+          className={`mt-auto pt-4 flex gap-2.5 [&>button]:flex-1 transition-opacity ${
             pulled > 12 ? 'opacity-0 pointer-events-none' : ''}`}
           onClick={(e) => e.stopPropagation()}
         >
@@ -283,7 +284,7 @@ export default function TaskRow({
               aria-label={t('wk.start')}
               className="bg-emerald-600 active:bg-emerald-700 disabled:bg-slate-200
                          disabled:text-slate-400 text-white
-                         font-black text-[11px] uppercase tracking-widest rounded-xl py-3"
+                         font-black text-[14px] uppercase tracking-wider rounded-2xl py-4"
             >
               {waitFor ? `⌛ ${waitFor}` : `▶ ${t('wk.start')}`}
             </button>
@@ -292,7 +293,7 @@ export default function TaskRow({
             <button
               type="button" onClick={onPause} disabled={busy}
               className="bg-amber-500 active:bg-amber-600 disabled:opacity-50 text-white
-                         font-black text-[11px] uppercase tracking-widest rounded-xl py-3"
+                         font-black text-[14px] uppercase tracking-wider rounded-2xl py-4"
             >
               ⏸ {t('wk.pause')}
             </button>
@@ -301,7 +302,7 @@ export default function TaskRow({
             <button
               type="button" onClick={onResume} disabled={busy}
               className="bg-emerald-600 active:bg-emerald-700 disabled:opacity-50 text-white
-                         font-black text-[11px] uppercase tracking-widest rounded-xl py-3"
+                         font-black text-[14px] uppercase tracking-wider rounded-2xl py-4"
             >
               ▶ {t('wk.resume')}
             </button>
@@ -310,7 +311,7 @@ export default function TaskRow({
             <button
               type="button" onClick={onStop} disabled={busy}
               className="bg-slate-800 active:bg-slate-900 disabled:opacity-50 text-white
-                         font-black text-[11px] uppercase tracking-widest rounded-xl py-3"
+                         font-black text-[14px] uppercase tracking-wider rounded-2xl py-4"
             >
               ⏹ {t('wk.stop')}
             </button>
@@ -320,7 +321,7 @@ export default function TaskRow({
               type="button" onClick={onMap}
               aria-label={t('wk.openMap')}
               className="bg-white border border-slate-200 active:bg-slate-50 text-slate-600
-                         font-black text-[11px] uppercase tracking-widest rounded-xl py-3"
+                         font-black text-[14px] uppercase tracking-wider rounded-2xl py-4"
             >
               🗺️ {t('wk.openMap')}
             </button>
@@ -331,9 +332,9 @@ export default function TaskRow({
               aria-label={t('wk.addPhoto')}
               /* Fixed and square, and outside the flex-1 sharing above, so
                  adding it never squeezes Start into something unreadable. */
-              className="!flex-none w-[52px] shrink-0 bg-white border border-slate-200
+              className="!flex-none w-[64px] shrink-0 bg-white border border-slate-200
                          active:bg-slate-50 text-slate-600 disabled:opacity-50
-                         font-black text-[11px] rounded-xl py-3 tabular-nums"
+                         font-black text-[18px] rounded-2xl py-4 tabular-nums"
             >
               📷{photos && photos.length ? ` ${photos.length}` : ''}
             </button>

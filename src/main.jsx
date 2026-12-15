@@ -8,6 +8,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx';
 import './index.css';
 // Registers the plot photos in src/plot-maps with the PALMS data layer.
 import './plotPhotos.js';
+import { startAppUpdate } from './lib/appUpdate.js';
 
 // HashRouter keeps deep links working on GitHub Pages without server config.
 // Root-level ErrorBoundary ensures any crash above route-level boundaries
@@ -25,3 +26,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </ErrorBoundary>
   </React.StrictMode>
 );
+
+// A phone that keeps the app open picks up a new build by itself; see
+// src/lib/appUpdate.js. It reloads only when nothing would be lost.
+try { startAppUpdate(); } catch (e) { /* never stop the app over this */ }

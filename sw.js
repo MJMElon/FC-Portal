@@ -32,8 +32,9 @@
    cannot hold a file that was never fetched. Field test found it exactly
    that way — sync pressed, airplane mode on, a tab that had not been opened
    online refused to draw. */
-const VER = 'fc-shell-mx6wipy8';
-const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-CSIzS1KV.js","./assets/CullingTab-C-Wg194o.js","./assets/DoModule-DsW8i89z.js","./assets/EntryModal-Q3bMAvNH.js","./assets/MaintenanceModule-D76RZ4lY.js","./assets/PalmsBody-YMaPgj9Y.js","./assets/PalmsModule-BPEZeOPo.js","./assets/ScanModule-BuFQhTGq.js","./assets/TrackMap-CtNtzbj4.js","./assets/TrackMap-Dgihpmma.css","./assets/TransplantSheet-BJRWxL4o.js","./assets/VerificationBoard-mMfizt9H.js","./assets/WorkerPortal-D31KfJhQ.js","./assets/WorkerTickModal-D9EvkCIh.js","./assets/ago-Bxn_7WUD.js","./assets/app-CPQGWWAo.js","./assets/app-Das5Too2.css","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData--O0-njjN.js","./assets/cullingOffline-DTkc0kiI.js","./assets/cullingSource-Cfktwgfv.js","./assets/extraTasks-DHSGuOxo.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-CzULHDTh.js","./assets/purify.es-BwoZCkIS.js","./assets/store-CnCbBjRJ.js","./assets/sync-DoGh2Fg8.js","./assets/trackWatch-Add7dnY-.js","./assets/u8-C1D4M1Bz.jpeg"];
+const VER = 'fc-shell-mxmmzfgl';
+const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-X6T-ZAVW.js","./assets/CullingTab-fVzJ4sql.js","./assets/DoModule-BxLcLKSZ.js","./assets/EntryModal-CZzGjw4C.js","./assets/MaintenanceModule-BhFmeOBJ.js","./assets/PalmsBody-C_mZ59kU.js","./assets/PalmsModule-BC9sNSxA.js","./assets/ScanModule-TazQSf8B.js","./assets/TrackMap-D3Ve8l4Q.js","./assets/TrackMap-Dgihpmma.css","./assets/TransplantSheet-DWruOnc5.js","./assets/VerificationBoard-UqilbXXU.js","./assets/WorkerPortal-wFoWX10Q.js","./assets/WorkerTickModal-BQ3gHMQO.js","./assets/ago-Bxn_7WUD.js","./assets/app-DHHezK4B.css","./assets/app-DIdfGnvA.js","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData-DGbyJ-El.js","./assets/cullingOffline-B0nZz5PW.js","./assets/cullingSource-CagZHO6K.js","./assets/extraTasks-DEjepw0a.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-BD-gsymo.js","./assets/purify.es-BwoZCkIS.js","./assets/siteBoundary-BuRL0qho.js","./assets/store-BhXeSoOj.js","./assets/sync-iHVVFwLa.js","./assets/tilePrefetch-DX7Gu8ci.js","./assets/trackWatch-TBtkUApy.js","./assets/u8-C1D4M1Bz.jpeg"];
+const HTML_WAIT_MS = 4000;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -77,23 +78,35 @@ self.addEventListener('fetch', (e) => {
     || (e.request.headers.get('accept') || '').includes('text/html');
 
   if (isHTML) {
-    e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const clone = res.clone();
-            caches.open(VER).then((c) => c.put(e.request, clone));
-          }
-          return res;
-        })
-        /* ignoreSearch: the stale-build recovery in app.html reloads with a
-           ?cb=<timestamp> cache-buster, and offline that unique URL would
-           never match anything — the shell it wants is the same one. */
-        .catch(() =>
-          caches.match(e.request, { ignoreSearch: true })
-            .then((hit) => hit || caches.match('./index.html', { ignoreSearch: true }))
-        )
-    );
+    /* A WEAK SIGNAL IS NOT NO SIGNAL. With none the fetch fails at once and
+       the cached shell answers; with one bar the fetch HANGS, and a guard in
+       the field watched the Worker Portal stay blank for minutes (UNN2, Dec
+       2026). So the network gets HTML_WAIT_MS, and past that the shell kept
+       on this phone answers, if there is one. The network is still asked
+       first and still refreshes the cache when it does answer, so with
+       signal the live deploy wins as before; appUpdate.js reloads onto it
+       the next time the page comes back with a line. */
+    const fromNet = fetch(e.request).then((res) => {
+      if (res && res.status === 200) {
+        const clone = res.clone();
+        caches.open(VER).then((c) => c.put(e.request, clone));
+      }
+      return res;
+    });
+    fromNet.catch(() => {});            // a late failure after the cache answered is nothing to report
+    /* ignoreSearch: the stale-build recovery in app.html reloads with a
+       ?cb=<timestamp> cache-buster, and offline that unique URL would
+       never match anything — the shell it wants is the same one. */
+    const kept = () => caches.match(e.request, { ignoreSearch: true })
+      .then((hit) => hit || caches.match('./index.html', { ignoreSearch: true }));
+    e.respondWith((async () => {
+      const slow = new Promise((res) => setTimeout(() => res('slow'), HTML_WAIT_MS));
+      const first = await Promise.race([fromNet.catch(() => 'failed'), slow]);
+      if (first !== 'slow' && first !== 'failed') return first;
+      const hit = await kept();
+      if (hit) return hit;
+      return fromNet;                    // nothing kept yet: wait for the network after all
+    })());
     return;
   }
 

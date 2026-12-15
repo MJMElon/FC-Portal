@@ -149,7 +149,7 @@ export default function VerifyWindow({ onClose, onCount, anchor }) {
           style={{ touchAction: 'none', cursor: wide ? (dragging ? 'grabbing' : 'grab') : 'default' }}
           className="relative shrink-0 bg-amber-50 border-b border-slate-200 px-3 sm:px-4 py-2.5 flex items-center gap-1.5 select-none"
         >
-          <Icon name="hourglass" className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+          <Icon name="alert" className="w-3.5 h-3.5 shrink-0 text-amber-700" />
           <span className="font-black uppercase tracking-widest text-[11px] sm:text-xs text-amber-800 truncate">
             {t('vrf.title')}
           </span>

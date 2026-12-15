@@ -1490,6 +1490,21 @@ handed to the phone by `worker_portal` and passed in as
 refuses a Mata Malam check-in for an untick
 (`shared/RUN_ME_worker_jobs.sql` in the office repository).
 
+## The FC verifies each Mata Malam night on the Pending Verification board
+
+A third section under Loading Seedlings and Transplanting: one card per
+night per location, drawn like a row of the office Monthly Night Watchman
+Record (the rules are `src/components/verify/watchman.js`, copied from
+`mjm-ai-system/nursery_ops/watchman_report.js`: change one, change the
+other). A night is raised once it is over, from `MM_VERIFY_FROM` on, a night
+nobody checked in included; Verify writes `mata_malam_night_checks`
+(`shared/RUN_ME_mata_malam_fc_verify.sql` in the office repository) and the
+night leaves. **The layout follows the count** (`SECTION_COUNT`,
+`lastSpan`): an odd number of sections puts the last across the full width,
+an even number makes equal boxes, so a fourth section turns the board into
+four equal boxes by changing that one number.
+`tests/fc_verifies_the_mata_malam_night.cjs`.
+
 ## A track that dropped rough fixes picks up again
 
 *"why the route still record like this even tho the phone screen doesnt
@@ -1514,3 +1529,56 @@ re-arms it when the page comes back into view and when no position has
 arrived for 20 s with the page visible; both recorders go through it, and
 `tests/a_quiet_gps_watch_is_restarted.cjs` forbids a bare `watchPosition` in
 either. What no web page can do is get positions while it is NOT on screen.
+
+## A phone that keeps the app open updates itself
+
+*"可以直接FC开电话就是最新版本吗， 要不让Fc每次要一直刷新"*. Opening the app
+fresh always got the live build (sw.js is network first for HTML); a phone
+that only sends it to the background did not. `src/lib/appUpdate.js`
+(started in `main.jsx`) reads index.html past every cache when the page comes
+back into view and every 10 minutes, and compares its main script name
+(`assets/app-<hash>.js`) with the one running. A new build reloads the page
+ONLY when nothing would be lost: no box has the focus, no window covers most
+of the screen, no walk is parked (`mjm.fc.track`, `mjm.worker.track`).
+Otherwise a small bar says a new version is ready, and the reload happens by
+itself the next time the page comes back idle. No signal changes nothing.
+`tests/the_app_updates_itself.cjs` (needs `DIST=` a built app).
+
+## One bar of signal is not no signal
+
+UNN2, Dec 2026: the guard could not open the Worker Portal all night, so he
+could not reach Mata Malam. With NO signal it opened, because every request
+fails at once and the phone copy answers. With ONE BAR every request hangs,
+and three things waited on it for ever:
+
+- **the HTML in `public/sw.js`**: network first, and now with a limit
+  (`HTML_WAIT_MS`, 4 s). Past it the shell kept on the phone answers; the
+  network still refreshes the cache when it does answer, and
+  `appUpdate.js` reloads onto the live build once there is a line again.
+  Still network FIRST, which is the property the stale-shell incident made
+  load-bearing.
+- **the Google font stylesheet in `app.html`**: a stylesheet in the head is
+  render blocking and the module script waits for it. It loads with
+  `media="print"` and switches on `onload`.
+- **the worker check** (`WorkerAuthContext.jsx`): a worker known to this
+  phone is drawn at once (`setLoading(false)` beside `setIdentity(known)`),
+  and the answer still signs out a worker the office has closed.
+
+`tests/the_worker_portal_opens_on_one_bar.cjs` makes every request hang and
+needs the portal up within 12 s (`DIST=` a built app); the old build shows
+nothing.
+
+## The map works with no signal: the nursery picture is kept ahead
+
+*"Worker Portal 没有line就不能跑地图"*. With no signal the map opened and
+Start recorded, but the picture was grey: a satellite tile was kept only
+once somebody had looked at that ground WITH signal, and the map waited at
+zoom 5 over Malaysia until Find Me. `track/tilePrefetch.js` keeps every
+tile of the site outlines this phone may see (`loadSiteBoundaries`: a
+worker his own nurseries, a Field Conductor all), zoom 15 to 19, while
+there is signal, in the background, at most once every 12 hours, skipping
+tiles already kept (`hasTile`, which does not touch the LRU). The Worker
+Portal list calls it by a dynamic import (no Leaflet in the list); the FC
+map calls it on open. The map now goes to the phone on its first fix, once.
+Ground outside an outline is still only what was viewed with signal.
+`tests/the_map_works_with_no_signal.cjs`. Nothing to run in the database.

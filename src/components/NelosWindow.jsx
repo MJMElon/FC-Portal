@@ -268,8 +268,9 @@ function CaseView({ caseId, me, onBack, onChanged }) {
         <div className="min-w-0"><div className={kk}>{t('nel.nurseryPlot')}</div><div className={vv}>{where || '—'}</div></div>
         <div className="min-w-0"><div className={kk}>{t('nel.assignedTo')}</div>
           <div className={vv}>{SOURCE_LABEL[c.assigned_module || c.source_module] || c.assigned_module || c.source_module || '—'}</div></div>
-        <div className="min-w-0"><div className={kk}>{t('nel.pic')}</div>
-          <div className={vv}>{c.assignee_name || <span className="text-slate-400 font-semibold">{t('nel.unassigned')}</span>}</div></div>
+        {/* Only an older case names a PIC; the office took it off new ones. */}
+        {c.assignee_name && <div className="min-w-0"><div className={kk}>{t('nel.pic')}</div>
+          <div className={vv}>{c.assignee_name}</div></div>}
       </div>
 
       {/* WHERE, as a coordinate, when the person raising it said. Optional

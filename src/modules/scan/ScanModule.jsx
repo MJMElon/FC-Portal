@@ -1934,10 +1934,10 @@ function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs,
           await stopCamera();
           onIssueDO();
         }}
-        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-mono font-bold text-sm uppercase tracking-wider rounded-xl py-4 mb-3 flex items-center justify-center gap-2"
+        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-mono font-bold text-base uppercase tracking-wider rounded-xl py-4 mb-3 flex items-center justify-center gap-2"
       >
-        <Icon name="clipboard" className="w-4 h-4" /> {issuing ? t('do.saving') : t('scan.issueDO')}
-        {!issuing && myToIssue > 0 && <span className="font-normal normal-case opacity-90">· {t('scan.issueMine', { n: numText(myToIssue) })}</span>}
+        <Icon name="clipboard" className="w-5 h-5" /> {issuing ? t('do.saving') : t('scan.issueDO')}
+        {!issuing && myToIssue > 0 && <span>{t('scan.issueMine', { n: numText(myToIssue) })}</span>}
       </button>
 
       {activeDOs.length > 0 && (

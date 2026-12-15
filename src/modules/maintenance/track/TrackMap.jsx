@@ -28,6 +28,7 @@ import { holdScreenAwake } from '../../../lib/screenWake.js';
 import { MAP_TRACK_KEY, stillFresh } from './parked.js';
 import { dropTrack, loadTrack, saveTrack } from '../../../lib/trackStore.js';
 import { subscribeFix } from '../../../worker/trackWatch.js';
+import { prefetchSiteTiles } from './tilePrefetch.js';
 
 /**
  * What a parked walk has to be before it is offered back.
@@ -240,6 +241,11 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     return () => { dead = true; };
   }, []);
 
+  /* With signal, keep the whole nursery's picture on the phone, so the next
+     time this map is opened in a plot with none it is not blank. At most
+     once every twelve hours; see tilePrefetch.js. */
+  useEffect(() => { prefetchSiteTiles(loadSiteBoundaries); }, []);
+
   // ── the position, watched for as long as this is open ──
   useEffect(() => {
     // Somebody else is watching and handing the fix in; see the note above.
@@ -413,6 +419,23 @@ export default function TrackMap({ onClose, onDone, initial = null, viewOnly = f
     }, 80);
     return () => clearTimeout(id);
   }, [state.points]);
+
+  /* A map opened with nothing walked yet goes to where the phone IS, once,
+     at the walking zoom. It used to wait at zoom 5 over half of Malaysia
+     until somebody pressed Find Me — which with signal reads as "no fix
+     yet", and with NO signal is a grey screen, because the only tiles kept
+     on the phone are the nursery ones (tilePrefetch.js). That grey screen is
+     what "没有line就不能跑地图" was looking at. A walk being drawn is placed by
+     the fit above instead, and this is done once (`placed`), so a person who
+     moves the map afterwards is never pulled back. */
+  const placed = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || placed.current || fitted.current || !fix) return;
+    if ((state.points || []).length) return;
+    placed.current = true;
+    map.setView([fix.lat, fix.lng], WORK_ZOOM, { animate: false });
+  }, [fix, state.points]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   /* Following somebody else's walk. Depends on the LENGTH and the distance
      rather than on `live` itself: the caller builds a fresh object every

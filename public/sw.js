@@ -34,6 +34,7 @@
    online refused to draw. */
 const VER = 'fc-shell-dev';
 const PRECACHE = [];
+const HTML_WAIT_MS = 4000;
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -77,23 +78,35 @@ self.addEventListener('fetch', (e) => {
     || (e.request.headers.get('accept') || '').includes('text/html');
 
   if (isHTML) {
-    e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const clone = res.clone();
-            caches.open(VER).then((c) => c.put(e.request, clone));
-          }
-          return res;
-        })
-        /* ignoreSearch: the stale-build recovery in app.html reloads with a
-           ?cb=<timestamp> cache-buster, and offline that unique URL would
-           never match anything — the shell it wants is the same one. */
-        .catch(() =>
-          caches.match(e.request, { ignoreSearch: true })
-            .then((hit) => hit || caches.match('./index.html', { ignoreSearch: true }))
-        )
-    );
+    /* A WEAK SIGNAL IS NOT NO SIGNAL. With none the fetch fails at once and
+       the cached shell answers; with one bar the fetch HANGS, and a guard in
+       the field watched the Worker Portal stay blank for minutes (UNN2, Dec
+       2026). So the network gets HTML_WAIT_MS, and past that the shell kept
+       on this phone answers, if there is one. The network is still asked
+       first and still refreshes the cache when it does answer, so with
+       signal the live deploy wins as before; appUpdate.js reloads onto it
+       the next time the page comes back with a line. */
+    const fromNet = fetch(e.request).then((res) => {
+      if (res && res.status === 200) {
+        const clone = res.clone();
+        caches.open(VER).then((c) => c.put(e.request, clone));
+      }
+      return res;
+    });
+    fromNet.catch(() => {});            // a late failure after the cache answered is nothing to report
+    /* ignoreSearch: the stale-build recovery in app.html reloads with a
+       ?cb=<timestamp> cache-buster, and offline that unique URL would
+       never match anything — the shell it wants is the same one. */
+    const kept = () => caches.match(e.request, { ignoreSearch: true })
+      .then((hit) => hit || caches.match('./index.html', { ignoreSearch: true }));
+    e.respondWith((async () => {
+      const slow = new Promise((res) => setTimeout(() => res('slow'), HTML_WAIT_MS));
+      const first = await Promise.race([fromNet.catch(() => 'failed'), slow]);
+      if (first !== 'slow' && first !== 'failed') return first;
+      const hit = await kept();
+      if (hit) return hit;
+      return fromNet;                    // nothing kept yet: wait for the network after all
+    })());
     return;
   }
 
