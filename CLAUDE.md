@@ -768,6 +768,99 @@ own header warns about, met inside the file that warns about it.
 **Nothing to run in the database**, and nothing to bump: this repository is
 built by CI, so there is no `?v=` on anything here.
 
+#### AND A STALE BALANCE OFFERED A REPLANT WITH NOTHING IN IT
+
+The office, over two rows on their own Work Records list: *"28号U14-R U15-R
+根本没有苗 没有的话 就不可以show 那工人怎么按到?"* Two workers recorded
+U14-R on 26 Nov and U15-R on 28 Nov, and **both plots had been emptied by a
+3rd culling weeks before.**
+
+**THE LIVE RULE WAS NEVER THE FAULT, which was checked before anything was
+changed.** The chip asks one question — which of this worker's -R plots have
+seedlings standing — and `worker_plot_batches` answers `qty > 0` off
+`shared_plot_batch_balance`, which has had **no row at all** for either plot
+since the last transfer out. Asked online, neither can draw a chip. Nor was
+it the schedule (the office keyed nothing for either plot that month) or the
+FC (`nops_maint_extra_tasks` is empty in the whole database).
+
+**THE HOLE IS THE CACHE, and it had no age at all.** `cacheBatches` wrote
+`batchesAt` on every good read and **nothing ever read it back**, so a phone
+that last got a good answer while the replant still had stock went on
+offering it FOR EVER. Both records sat in the OUTBOX for days before they
+arrived — their GPS stamps are on the right days and their `created_at` is
+not — and a phone with no signal is exactly when the cached copy is reached
+for.
+
+**SO IT IS NOT ASKED AT ALL** (`BATCHES_GOOD_FOR_H`, nought). It shipped as
+a day — one shift away from signal — and the office closed the rest of the
+way in one sentence: *"只要一没有苗 不管怎样工人那边都看不到 做得到吗？？"*
+
+**NOUGHT IS THE ONLY NUMBER THAT ANSWERS THAT, and the reason is physics
+rather than taste: a phone with no signal cannot know a 3rd culling was
+keyed an hour ago.** Any window at all is a window in which an emptied
+replant is still being offered.
+
+**WHAT IT COSTS WAS NAMED BEFORE IT WAS DONE, and the office chose it with
+the cost in front of them:** a worker standing in a replant that really does
+have seedlings, with no signal, is offered no chip either, and that morning
+has to be keyed by the Field Conductor — whose picker is `shared_plots` and
+has never asked this question. The direction is the safe one all the same: a
+chip not offered costs a TAP; a chip offered wrongly costs a record against
+ground with nothing growing on it, which the office then has to find,
+question and send back.
+
+**THE NUMBER STAYS A NUMBER** rather than the branch being deleted, so the
+decision has one place to live and one line to change the day they want a
+window back; `cacheBatches` still writes on every good read, so putting an
+hour there is the whole of it. **Nought means NEVER, spelled out** rather
+than left to `age > 0`, which would believe a copy written in the same
+millisecond — a rule the office reads as absolute must not have a case in
+it.
+
+Four things in it, and two are rules this file already has:
+
+- **NOTHING ELSE ON THE LIST IS TOUCHED.** The schedule, the plots and the
+  records keep their own caches, so a worker offline for a week still has
+  the whole of the office's own list — minus the replant chips.
+- **THE AGE TEST STAYS THOUGH THE WINDOW IS NOUGHT**, because the window is
+  one number and that is where it would bite. **MEASURED IN BOTH
+  DIRECTIONS**, like the parked walk: a phone whose clock runs ahead caches
+  in the future, and a one-sided test keeps exactly the copy it should drop.
+- **A DROPPED LINE AGES THE CACHE TOO, and that is the path this most likely
+  took.** `navigator.onLine` says yes on a dead network, so the read is
+  attempted, throws, and `looksOffline` sends it to the same fallback — a
+  fresh-only test on the `!isOnline()` branch would have closed half of it.
+- **A REFUSAL IS STILL NOT A DROPPED LINE.** A database with no balance view
+  answers an empty map and the board opens, exactly as before.
+
+**WHAT IS NOT CLAIMED, and it is named rather than buried: this is the only
+hole in the rule, not a proof of what happened on the 26th.** For the cache
+to have been the route, that phone has to have had a good read while the
+plot still had stock and none since — which its outbox makes likely and
+nothing in the database can settle. The hole is real either way and had to
+close; whether it is what those two workers pressed is not knowable from
+here.
+
+**The FC Portal's own `loadPlotBatches` keeps the un-aged cache**, and that
+is a decision rather than an oversight: there the map is the batch TICK list
+on the conductor's form, and a stale one offers a batch that has gone rather
+than a plot that is empty. The day the office reports that, this is the same
+one-line change, one file along.
+
+**Nothing to run in the database.**
+`tests/a_stale_balance_does_not_offer_an_empty_replant.cjs` is 18 checks:
+**6 fail on the build before any of this, and 4 on the build that had the
+day-long window** — the headline one being *a balance read AN HOUR ago
+offers nothing either*, which is the office's sentence asked at its
+hardest.
+It **lifts `loadPlotBatches` out of the shipped file** — that module pulls in
+supabase and the outbox — and drives the OLD body with the new window in
+scope, so the previous build fails by NAME rather than leaving ten checks
+unasked. Its own `ok()` takes a CONDITION, and the first run of this file
+passed on the code it was written to fail, because an array handed to it is
+truthy whatever it holds, `[]` included: every comparison of a value goes
+through `eq()` now.
+
 ### AND A PLOT THE OFFICE NEVER PLANNED AT ALL: the FC adds the row
 
 The replant work above ends by saying the worker's list is the office
@@ -1010,6 +1103,134 @@ shipped file** rather than importing them — `data.js` reaches
 Vite — and reads every answer through `URLS`/`REF`/`PREF`, because the
 previous code hands back a bare ARRAY and `r.urls.length` **took the harness
 down** on it with every check underneath unasked. Same trap, again.
+
+### AND NOTHING HAD EVER ASKED FOR A PHOTO: 至少三张
+
+The office ran the office-side checks on the real data and the answer was
+not the one anybody expected. **The bucket holds 3,628 photos and not one
+of them came from a worker phone**, because the company photos switch is
+stored `false` — so 0 of 63 workers may upload, and the wall of *No photo*
+the office was reading was the records a WORKER PHONE keyed. They settled
+that half in one line: *工人本来就不需要拍照*.
+
+**WHAT WAS LEFT IS THE CONDUCTOR OWN RECORDS, and they are 99% clean** —
+Amri 331 of 335, Handan 442 of 447, Lalu Aenal 341 of 342, Azhar 9 of 9. So
+the Field Conductor was right the whole time. About **ten** records carry no
+photo, the silent-drop fault above is why, and those pictures are not
+recoverable: the office-side restore swept every plot and proved nothing
+was left waiting.
+
+**SO THE QUESTION BECAME THE FLOOR, and there was none.** A save needed a
+plot, a date, a work type and a name — a conductor could finish a morning
+having photographed nothing and the screen said nothing. The office asked
+for **at least three**, which is every slot filled, `MAX_PHOTOS` being 3.
+
+**THE COUNT WAS WRITTEN TWICE and that is the part worth keeping.**
+`const MAX_PHOTOS = 3` sat in `WorkSheet.jsx` and again in
+`MaintenanceModule.jsx`, which cost nothing while it was only the number of
+SLOTS — and the moment it is also the number REQUIRED, two copies is the two
+forms demanding different things. **`PhotoSlots.jsx` owns both numbers now**,
+beside the control they are about, the same way `WhoDidIt.jsx` owns
+`needsWhoDidIt`; both forms import them.
+
+`needsPhotos(min, value)` is the one test, asked at the button AND inside
+its own `onClick` in both forms, because a disabled attribute is a paint and
+not a gate. It counts what is IN the slots and never their length: the slots
+keep their numbers, so a cleared first slot is two photos.
+
+**THE EXEMPTIONS ARE ONE NUMBER, not three conditions in two files.** Each
+form works out a single `photoMin` and hands THAT to `needsPhotos` and to
+`PhotoSlots` alike, so what the screen says and what the button allows
+cannot come apart. It is nought for:
+
+- **photos switched off**, where there are no slots on the screen at all.
+  Required there, the form could never be saved by anybody — and that is
+  not hypothetical, it is the state 63 workers are in.
+- **an existing record being EDITED.** Its photos either exist already or
+  exist nowhere, which the restore proved by sweeping every plot and finding
+  nine. Demanding three to put a crew name right is *a lock that protects a
+  mistake rather than a figure*, which this file already says one screen
+  along.
+- **a CORRECTION on the work sheet** (`isDone(plot)`). It opens with empty
+  slots over a record that already carries its three, and a save APPENDS
+  rather than replacing (`saveRecord`, `[...already, ...up.urls]`), so
+  asking for three more is asking for one morning to be photographed twice.
+
+**IT IS SAID WHERE THE SLOTS ARE, never beside the button**: somebody short
+of a photo has to be told at the thing they are about to press.
+`mt.photosRequired` in both languages, and **`mt.photoOptional` is
+suppressed under a floor** — Optional is a lie the moment one is set.
+
+**THE WORKER PORTAL IS NOT IN THIS**, by construction rather than by a rule:
+`WorkerTasks.jsx` is its own screen and says in its own words why it is not
+this module with a flag. Section 7 of the test asserts the ABSENCE, because
+a later hand importing the rule there would take photographs away from the
+one group the office deliberately exempted.
+
+**Nothing to run in the database.** `tests/a_record_needs_its_three_photos
+.cjs` is 37 checks and **23 fail on the previous build**, with 9 more not
+asked there because the rule does not exist to lift — a named failure rather
+than the harness dying, which is the trap the file above it met twice.
+
+## AN EDIT OPENS ON THE WORKER THE CARD NAMES, and must not take the record off them
+
+The office, over B7-R on the 15th: *"sejarah里面已经有Yuyak了 但是如果我按
+Ubah 一打开 工人又要重新选"*. The history card reads **Yuyak**, the form
+opens with nobody ticked, and the one thing somebody at a desk is least able
+to check is whose morning it was.
+
+**TWO READERS OF ONE FACT, AND THE FORM WAS THE THINNER ONE.** `didTheWork`
+answers in two branches — the `worked_by` tick list, and, where that is
+empty, a `reported_by` the REGISTER knows, which is a worker who saved the
+job from their own phone. The card asks it. The form split `worked_by` and
+nothing else, so on a worker's own record it had nothing to read.
+`crewForEdit` is that second reader gone: the card and the form now answer
+off one function, and record **4218** (B7-R, 15 Dec, `worked_by` empty,
+`reported_by` Yuyak) is the shape the test drives.
+
+**IT ANSWERS IN THE REGISTER'S OWN SPELLING, which is the one thing the
+caller cannot do for itself.** `WhoDidIt` lights a chip on
+`picked.includes(w.full_name)` — EXACTLY — while `reported_by` is keyed
+loosely and the live table really does carry *"Lalu Aenal mashuri"* beside
+the register's own capitals. Pre-ticking the stored spelling lights no chip
+and then writes a SECOND spelling of one person on save, which is a worker
+with no column on the office's own sheet. Same rule as `replantParent`
+answering in `plotKey` spelling, one module along.
+
+**NOTHING IS PRE-TICKED THAT CANNOT BE UNTICKED**, so it is the CHIP roster
+that is asked and never a wider list: with the Workers switch off there are
+no chips, so it answers `[]` and the record is left exactly as it was.
+
+### AND THE EDIT WAS ERASING THE WORKER, which nobody had seen
+
+The half found while doing it, and it is a crew's pay. `saveRecord` writes
+`reported_by` on **every** save, UPDATE included, and `handleSave` passed the
+conductor's own name — so a conductor correcting a plot on a record a WORKER
+saved replaced Yuyak with himself. With `worked_by` still empty (the fault
+above), `didTheWork` then read it as **nobody ticked**, in amber, on a record
+that had a worker's name on it a moment before. The office's own claim pays
+that morning to nobody, and nothing anywhere says so.
+
+**WHO KEYED IT IS A FACT ABOUT THE MORNING, NOT ABOUT THE CORRECTION**, so
+an edit keeps it. A record carrying none, and every NEW record, is still the
+person at the keyboard. The live table shows how it was being lived with:
+every worker-phone record on B7-R has a PAIRED conductor record of the same
+day and job, keyed again by hand.
+
+**Nothing to run in the database.** The whole of it is on the phone.
+`tests/an_edit_opens_on_the_worker_it_shows.cjs` is 21 checks and **19 fail
+on the previous build**, each by NAME — every lifted rule answers a sentence
+where it is absent rather than taking the harness down. The three that pass
+on both are the controls in section 4: what must not move did not. Section 5
+drives the office's own press end to end — open, save, read the card back —
+and its CONTROL is a conductor who ticked nobody, who must still be nobody
+afterwards, because without it every check passes just as green on a build
+that pre-ticks the conductor on every record.
+
+Its section 4 lifts the `reportedBy:` EXPRESSION out of `handleSave` and
+drives it, rather than searching the file for words: the words are in a
+comment explaining why the conductor's name is not written, which a plain
+search reads as it still being written. Same trap, again.
 
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 

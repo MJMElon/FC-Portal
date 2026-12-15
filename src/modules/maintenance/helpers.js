@@ -144,6 +144,33 @@ export function didTheWork(record, workerNames) {
     : { names: [], keyedBy: reporter, nobodyTicked: true };
 }
 
+/* THE EDIT FORM OPENS ON THE CREW THE CARD NAMES, and it has to be the same
+ * reading or the two screens disagree about one morning.
+ *
+ * The form used to split `worked_by` and nothing else. For a record a WORKER
+ * saved from their own phone that column is EMPTY — the name is in
+ * reported_by, which is the second branch above — so the card read "Yuyak"
+ * and pressing Ubah opened a form with nobody ticked. The office then had to
+ * pick the worker again to correct a plot, and the one thing they are least
+ * able to check from a desk is whose morning it was.
+ *
+ * IT ANSWERS IN THE REGISTER'S OWN SPELLING, which is the one thing the
+ * caller cannot do for itself: WhoDidIt matches a chip on `w.full_name`
+ * EXACTLY, while the register is keyed by hand and the record carries
+ * whatever was stored ("Lalu Aenal mashuri" against "Lalu Aenal Mashuri").
+ * Pre-ticking the stored spelling would light no chip and then write a
+ * SECOND spelling of one person on save, which is a worker with no column
+ * on the office's own sheet.
+ *
+ * A name the roster cannot place is kept as it stands rather than dropped —
+ * losing it would be the silent edit this whole rule exists to stop.
+ */
+export function crewForEdit(record, workerNames) {
+  const roster = workerNames || [];
+  return didTheWork(record, roster).names
+    .map((n) => roster.find((r) => sameName(r, n)) || n);
+}
+
 /** The general workers among one nursery's register rows. */
 export function generalWorkers(rows) {
   const list = rows || [];

@@ -42,11 +42,11 @@ import {
   workTypeLabel,
 } from './data.js';
 import { canMaintFn, canMaintCorrect } from './functions.js';
-import { generalWorkers } from './helpers.js';
+import { generalWorkers, crewForEdit } from './helpers.js';
 import { formatDistance, mapsUrl } from './track/track.js';
 import GpsTrack from './GpsTrack.jsx';
 import HistoryDialog from './HistoryDialog.jsx';
-import PhotoSlots from './PhotoSlots.jsx';
+import PhotoSlots, { MAX_PHOTOS, MIN_PHOTOS, needsPhotos } from './PhotoSlots.jsx';
 import WeekBoard from './WeekBoard.jsx';
 import SecondCullCard from './SecondCullCard.jsx';
 import WorkIcon from './WorkIcons.jsx';
@@ -68,9 +68,6 @@ import {
 } from './schedule.js';
 import { withExtraByJob, chemicalsForAdd } from './extraTasks.js';
 import { numText } from '../../lib/numberText.js';
-
-/** Matches the work sheet: three photos is enough to show a job was done. */
-const MAX_PHOTOS = 3;
 
 /* Where the module gets its data and who it thinks is asking.
  *
@@ -728,16 +725,28 @@ export default function MaintenanceModule({
   async function handleSave(form) {
     const plot = visiblePlots.find((p) => p.plot_name === form.plotName);
     if (!plot) return;
+    const was = editing && editing.record;
     try {
       const { queued, photosRefused } = await source.submitRecord({
-        id: editing && editing.record ? editing.record.id : null,
+        id: was ? was.id : null,
         plot,
         workTypeKey: form.workTypeKey,
         date: form.date,
         qty: form.qty,
         chemical: form.chemical,
         remark: form.remark,
-        reportedBy: staffName,
+        /* AN EDIT DOES NOT TAKE reported_by OFF SOMEBODY ELSE'S RECORD.
+           `saveRecord` writes that column on every save, update included, so
+           a conductor correcting a plot on a record a WORKER saved was
+           replacing the worker's name with his own — and with worked_by
+           empty on such a record (the fault one screen up) `didTheWork` then
+           read it as nobody ticked at all. Correcting a plot erased the
+           crew, in amber, and that is somebody's pay.
+
+           Who keyed it is a fact about the morning, not about the
+           correction, so an edit keeps it. A record carrying none, and every
+           NEW record, is still the person at the keyboard. */
+        reportedBy: (was && was.reported_by) || staffName,
         workedBy: form.workedBy,
         batches: form.batches,
         photos: form.photos,
@@ -1084,10 +1093,17 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
   const [chemical, setChemical] = useState((record && record.chemical) || '');
   const [remark, setRemark] = useState((record && record.remark) || '');
   const [saving, setSaving] = useState(false);
-  const [workedBy, setWorkedBy] = useState(
-    record && record.worked_by
-      ? String(record.worked_by).split(',').map((n) => n.trim()).filter(Boolean)
-      : []
+  /* The crew the HISTORY CARD names, not the raw column — see crewForEdit.
+     A record a worker saved from their own phone carries the name in
+     reported_by and nothing in worked_by, so splitting the column opened the
+     form with nobody ticked over a card reading "Yuyak".
+
+     IT IS THE CHIP ROSTER THAT IS ASKED, never a wider list, because nothing
+     is ever pre-ticked that cannot be unticked: with the Workers switch off
+     there are no chips, so this answers [] and the record is left exactly as
+     it was. */
+  const [workedBy, setWorkedBy] = useState(() =>
+    crewForEdit(record, (workers || []).map((w) => w.full_name).filter(Boolean))
   );
   const [batches, setBatches] = useState(
     record && record.batch_name
@@ -1121,6 +1137,12 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
     }
     return a;
   });
+
+  /* ONE number for the floor, handed to the control AND to the gate. A NEW
+     record owes three photos; an EXISTING one being corrected owes none,
+     because its pictures either exist already or do not exist anywhere, and
+     a crew name that cannot be put right is a lock protecting a mistake. */
+  const photoMin = allowPhotos && !record ? MIN_PHOTOS : 0;
 
   // Spraying and manuring use a product; weeding by hand does not.
   const showChemical = workTypeKey === 'pd' || workTypeKey === 'manuring' || workTypeKey === 'interrow';
@@ -1283,7 +1305,8 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
           {t('mt.photos', { n: MAX_PHOTOS })}
         </label>
         <div className="mb-3">
-          <PhotoSlots value={photos} onChange={setPhotos} max={MAX_PHOTOS} />
+          <PhotoSlots value={photos} onChange={setPhotos}
+                      max={MAX_PHOTOS} min={photoMin} />
         </div>
         </>}
 
@@ -1302,13 +1325,16 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
         <button
           onClick={async () => {
             if (needsWhoDidIt(workers, workedBy)) return;
+            if (needsPhotos(photoMin, photos)) return;
             setSaving(true);
             await onSave({ workTypeKey, plotName, date, qty, chemical: chemical.trim(),
                            remark: remark.trim(), batches, workedBy, gps,
                            photos: photos.filter(Boolean) });
             setSaving(false);
           }}
-          disabled={saving || !plotName || !date || !workTypeKey || needsWhoDidIt(workers, workedBy)}
+          disabled={saving || !plotName || !date || !workTypeKey
+                    || needsWhoDidIt(workers, workedBy)
+                    || needsPhotos(photoMin, photos)}
           className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-[12px] uppercase tracking-widest rounded-xl py-3.5 transition-colors"
         >
           {saving ? t('auth.processing') : t('mt.save')}
