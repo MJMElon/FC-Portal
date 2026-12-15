@@ -1172,6 +1172,66 @@ one group the office deliberately exempted.
 asked there because the rule does not exist to lift — a named failure rather
 than the harness dying, which is the trap the file above it met twice.
 
+## AN EDIT OPENS ON THE WORKER THE CARD NAMES, and must not take the record off them
+
+The office, over B7-R on the 15th: *"sejarah里面已经有Yuyak了 但是如果我按
+Ubah 一打开 工人又要重新选"*. The history card reads **Yuyak**, the form
+opens with nobody ticked, and the one thing somebody at a desk is least able
+to check is whose morning it was.
+
+**TWO READERS OF ONE FACT, AND THE FORM WAS THE THINNER ONE.** `didTheWork`
+answers in two branches — the `worked_by` tick list, and, where that is
+empty, a `reported_by` the REGISTER knows, which is a worker who saved the
+job from their own phone. The card asks it. The form split `worked_by` and
+nothing else, so on a worker's own record it had nothing to read.
+`crewForEdit` is that second reader gone: the card and the form now answer
+off one function, and record **4218** (B7-R, 15 Dec, `worked_by` empty,
+`reported_by` Yuyak) is the shape the test drives.
+
+**IT ANSWERS IN THE REGISTER'S OWN SPELLING, which is the one thing the
+caller cannot do for itself.** `WhoDidIt` lights a chip on
+`picked.includes(w.full_name)` — EXACTLY — while `reported_by` is keyed
+loosely and the live table really does carry *"Lalu Aenal mashuri"* beside
+the register's own capitals. Pre-ticking the stored spelling lights no chip
+and then writes a SECOND spelling of one person on save, which is a worker
+with no column on the office's own sheet. Same rule as `replantParent`
+answering in `plotKey` spelling, one module along.
+
+**NOTHING IS PRE-TICKED THAT CANNOT BE UNTICKED**, so it is the CHIP roster
+that is asked and never a wider list: with the Workers switch off there are
+no chips, so it answers `[]` and the record is left exactly as it was.
+
+### AND THE EDIT WAS ERASING THE WORKER, which nobody had seen
+
+The half found while doing it, and it is a crew's pay. `saveRecord` writes
+`reported_by` on **every** save, UPDATE included, and `handleSave` passed the
+conductor's own name — so a conductor correcting a plot on a record a WORKER
+saved replaced Yuyak with himself. With `worked_by` still empty (the fault
+above), `didTheWork` then read it as **nobody ticked**, in amber, on a record
+that had a worker's name on it a moment before. The office's own claim pays
+that morning to nobody, and nothing anywhere says so.
+
+**WHO KEYED IT IS A FACT ABOUT THE MORNING, NOT ABOUT THE CORRECTION**, so
+an edit keeps it. A record carrying none, and every NEW record, is still the
+person at the keyboard. The live table shows how it was being lived with:
+every worker-phone record on B7-R has a PAIRED conductor record of the same
+day and job, keyed again by hand.
+
+**Nothing to run in the database.** The whole of it is on the phone.
+`tests/an_edit_opens_on_the_worker_it_shows.cjs` is 21 checks and **19 fail
+on the previous build**, each by NAME — every lifted rule answers a sentence
+where it is absent rather than taking the harness down. The three that pass
+on both are the controls in section 4: what must not move did not. Section 5
+drives the office's own press end to end — open, save, read the card back —
+and its CONTROL is a conductor who ticked nobody, who must still be nobody
+afterwards, because without it every check passes just as green on a build
+that pre-ticks the conductor on every record.
+
+Its section 4 lifts the `reportedBy:` EXPRESSION out of `handleSave` and
+drives it, rather than searching the file for words: the words are in a
+comment explaining why the conductor's name is not written, which a plain
+search reads as it still being written. Same trap, again.
+
 ## `ROLES` in `maintenance/helpers.js` is the office list, copied
 
 It is what `isKnownRole` asks, and `isGeneralWorker` reads that to decide

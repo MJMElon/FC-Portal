@@ -42,7 +42,7 @@ import {
   workTypeLabel,
 } from './data.js';
 import { canMaintFn, canMaintCorrect } from './functions.js';
-import { generalWorkers } from './helpers.js';
+import { generalWorkers, crewForEdit } from './helpers.js';
 import { formatDistance, mapsUrl } from './track/track.js';
 import GpsTrack from './GpsTrack.jsx';
 import HistoryDialog from './HistoryDialog.jsx';
@@ -726,16 +726,28 @@ export default function MaintenanceModule({
   async function handleSave(form) {
     const plot = visiblePlots.find((p) => p.plot_name === form.plotName);
     if (!plot) return;
+    const was = editing && editing.record;
     try {
       const { queued, photosRefused } = await source.submitRecord({
-        id: editing && editing.record ? editing.record.id : null,
+        id: was ? was.id : null,
         plot,
         workTypeKey: form.workTypeKey,
         date: form.date,
         qty: form.qty,
         chemical: form.chemical,
         remark: form.remark,
-        reportedBy: staffName,
+        /* AN EDIT DOES NOT TAKE reported_by OFF SOMEBODY ELSE'S RECORD.
+           `saveRecord` writes that column on every save, update included, so
+           a conductor correcting a plot on a record a WORKER saved was
+           replacing the worker's name with his own — and with worked_by
+           empty on such a record (the fault one screen up) `didTheWork` then
+           read it as nobody ticked at all. Correcting a plot erased the
+           crew, in amber, and that is somebody's pay.
+
+           Who keyed it is a fact about the morning, not about the
+           correction, so an edit keeps it. A record carrying none, and every
+           NEW record, is still the person at the keyboard. */
+        reportedBy: (was && was.reported_by) || staffName,
         workedBy: form.workedBy,
         batches: form.batches,
         photos: form.photos,
@@ -1110,10 +1122,17 @@ function EntrySheet({ record, plots, batchMap, onClose, onSave, allowPhotos = tr
   const [chemical, setChemical] = useState((record && record.chemical) || '');
   const [remark, setRemark] = useState((record && record.remark) || '');
   const [saving, setSaving] = useState(false);
-  const [workedBy, setWorkedBy] = useState(
-    record && record.worked_by
-      ? String(record.worked_by).split(',').map((n) => n.trim()).filter(Boolean)
-      : []
+  /* The crew the HISTORY CARD names, not the raw column — see crewForEdit.
+     A record a worker saved from their own phone carries the name in
+     reported_by and nothing in worked_by, so splitting the column opened the
+     form with nobody ticked over a card reading "Yuyak".
+
+     IT IS THE CHIP ROSTER THAT IS ASKED, never a wider list, because nothing
+     is ever pre-ticked that cannot be unticked: with the Workers switch off
+     there are no chips, so this answers [] and the record is left exactly as
+     it was. */
+  const [workedBy, setWorkedBy] = useState(() =>
+    crewForEdit(record, (workers || []).map((w) => w.full_name).filter(Boolean))
   );
   const [batches, setBatches] = useState(
     record && record.batch_name
