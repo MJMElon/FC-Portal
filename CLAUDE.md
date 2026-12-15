@@ -1361,3 +1361,13 @@ Portal list calls it by a dynamic import (no Leaflet in the list); the FC
 map calls it on open. The map now goes to the phone on its first fix, once.
 Ground outside an outline is still only what was viewed with signal.
 `tests/the_map_works_with_no_signal.cjs`. Nothing to run in the database.
+
+## A culling case switched off on Case Automate greys its button
+
+The office can switch each automatic NELOS title Active / Inactive on Case
+Control, Case Automate (`mjm-ai-system/shared/RUN_ME_nelos_auto_on_off.sql`).
+The database refuses a case under an Inactive title (`NELOS_AUTO_OFF`); the
+Culling Calculator reads the switches (`src/modules/palms/cullingSwitches.js`,
+failing open, the last answer kept for no signal), greys the drone, auditor or
+HQ button whose title is off and says why (`cull.autoOff`).
+`tests/a_switched_off_case_greys_the_button.cjs`.

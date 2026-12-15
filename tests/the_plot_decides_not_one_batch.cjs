@@ -119,8 +119,12 @@ if (/actionForPlot\(lines\.map\(\(l\) => l\.finalRate\)\)/.test(TAB)) {
 } else {
   fail('the screen does not decide over the whole plot');
 }
-if (/const canFinal = anyOver && saved\.rounds < 1;/.test(TAB)
- && /const canHq    = anyOver && saved\.rounds >= 1 && keyedThisRound;/.test(TAB)) {
+/* The round rule is the want* lines; can* is that AND the title not being
+   switched off on Case Automate (cullingSwitches.js). */
+if (/const wantFinal = anyOver && saved\.rounds < 1;/.test(TAB)
+ && /const wantHq    = anyOver && saved\.rounds >= 1 && keyedThisRound;/.test(TAB)
+ && /const canFinal = wantFinal && /.test(TAB)
+ && /const canHq    = wantHq && /.test(TAB)) {
   ok('HQ is the SECOND time round and only with a new selection keyed');
 } else {
   fail('the HQ button is not gated on a second round');
