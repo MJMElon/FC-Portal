@@ -1605,3 +1605,21 @@ subscription, and offers "Hidupkan amaran" to anybody the database lists.
 `mm<id>`). The rules are in the office repo,
 `shared/RUN_ME_mata_malam_alert.sql`; `src/lib/mmPush.js` holds the public
 push key. An iPhone receives only from the Home Screen.
+
+## A DO keyed by hand asks about seals waiting for a DO
+
+Dec 2026: twelve DOs (DO-HJBX2402/04/05, DO-3W6XJ902, DO-Z680X703 ...) went
+out with NO `seal_ranges`, minutes after their seals were scanned, so the
+scans stayed "with customer" in Seal Manage for ever. A Scan screen DO
+cannot do that (it refuses with no seal of its own), so they were keyed by
+hand on the DO page, which carries no seals. Two changes:
+
+- **The DO page asks first** (`countSealsWaitingForDO` in `do/data.js`):
+  an order with scanned seals on no DO raises a dialog, *Go to Scan* or
+  *Key in anyway (no seals)*. No line or a refusal asks nothing.
+- **`withSeals` no longer waits for `sealFeatureLive()`**: the seal column
+  has been in the database since Oct 2026, and a phone with no cached
+  allocations (new, cleared, storage full) issued its DO with no seals.
+
+The old twelve were left as they are (the office's choice).
+`tests/a_do_keyed_by_hand_asks_about_waiting_seals.cjs`.
