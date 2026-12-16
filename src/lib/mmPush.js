@@ -75,6 +75,29 @@ export async function subscribe(token, ask) {
   return 'on';
 }
 
+/* A test notification shown by the phone itself, right after the alert is
+   switched on. Android makes the app's notification category (where the
+   sound is chosen and Do Not Disturb overridden) only once a first
+   notification has been shown, so without this nobody could set the alert
+   sound until a real alert came. It also proves to the person that this
+   phone really rings. Nothing is sent to the database. */
+const TESTED_KEY = 'mjm_mm_alert_tested';
+export async function showTestNotification() {
+  if (!pushSupported() || Notification.permission !== 'granted') return false;
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification('\u23F0 Amaran Mata Malam', {
+    body: 'Amaran sudah aktif \u2713 Telefon ini akan berbunyi bila ada kecemasan.',
+    tag: 'mm-test', renotify: true, requireInteraction: false,
+    vibrate: [500, 200, 500],
+    data: { test: true },
+  });
+  try { localStorage.setItem(TESTED_KEY, String(Date.now())); } catch (_) {}
+  return true;
+}
+export function testShown() {
+  try { return !!localStorage.getItem(TESTED_KEY); } catch (_) { return true; }
+}
+
 /* The phone's own view of itself, kept so the guard has the FC number when
    there is no signal. */
 export async function loadMe(token) {

@@ -172,13 +172,16 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const test = !!(e.notification.data && e.notification.data.test);
   const id = e.notification.data && e.notification.data.id;
-  const url = new URL('./#/alert/' + (id || ''), self.registration.scope).href;
+  /* The test notification shown when the alert is switched on opens the
+     app where it is, never an alert page. */
+  const url = new URL(test ? './' : './#/alert/' + (id || ''), self.registration.scope).href;
   e.waitUntil((async () => {
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of cs) {
       if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
-        try { c.postMessage({ mmOpen: id }); } catch (_) {}
+        if (!test) { try { c.postMessage({ mmOpen: id }); } catch (_) {} }
         return c.focus();
       }
     }
