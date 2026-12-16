@@ -1592,3 +1592,16 @@ Culling Calculator reads the switches (`src/modules/palms/cullingSwitches.js`,
 failing open, the last answer kept for no signal), greys the drone, auditor or
 HQ button whose title is off and says why (`cull.autoOff`).
 `tests/a_switched_off_case_greys_the_button.cjs`.
+
+## The Mata Malam alert screen and the push
+
+`/#/alert/:id` (`components/MmAlert.jsx`) is outside Protected: a worker
+(PIN token) and a staff account both open it. A red circle with the nursery;
+an FC/AFC sees OK, everybody else "Menunggu FC…"; green "✓ name: OK" once
+answered. It rings in the page while open. `MmAlertWatcher` (outside the
+routes) opens it on a push message or a still-open alert, refreshes the
+subscription, and offers "Hidupkan amaran" to anybody the database lists.
+`public/sw.js` shows every push (one notification per alert, tag
+`mm<id>`). The rules are in the office repo,
+`shared/RUN_ME_mata_malam_alert.sql`; `src/lib/mmPush.js` holds the public
+push key. An iPhone receives only from the Home Screen.

@@ -11,6 +11,7 @@ startAutoSync();
 import AuthScreen from './components/AuthScreen.jsx';
 import PortalChooser from './components/PortalChooser.jsx';
 import Dashboard from './components/Dashboard.jsx';
+import { MmAlertScreen, MmAlertWatcher } from './components/MmAlert.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import FloatingDock from './components/FloatingDock.jsx';
 import { useLang } from './context/LanguageContext.jsx';
@@ -238,9 +239,14 @@ export default function App() {
       />
       {/* Plot Status was retired — PALMS does the same job and more. Old
           bookmarks land on the dashboard rather than a blank screen. */}
+      {/* Mata Malam alert (the clock button). Outside Protected: a worker
+          signed in with the PIN opens it too, and the screen asks the
+          database with whichever identity this phone holds. */}
+      <Route path="/alert/:id" element={<ErrorBoundary><MmAlertScreen /></ErrorBoundary>} />
       <Route path="/plot-status" element={<Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <MmAlertWatcher />
 
       {/* The PALMS train. Outside the routes on purpose: keying the day in is
           the first job of the morning, and a control that only exists on the
