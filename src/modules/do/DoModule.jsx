@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import TopNav from '../../components/TopNav.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useLang } from '../../context/LanguageContext.jsx';
@@ -16,6 +16,7 @@ import {
   loadDOWorkers,
   persistDO,
   flushDOQueue,
+  countSealsWaitingForDO,
 } from './data.js';
 import { useWorkerTick } from './useWorkerTick.js';
 import ManageModal from './ManageModal.jsx';
@@ -56,6 +57,9 @@ export default function DoModule() {
   const [choiceAL, setChoiceAL] = useState(null);
   const [entry, setEntry] = useState(null);
   const [printPrompt, setPrintPrompt] = useState(null);
+  // { al, n }: the order has n scanned seals on no DO; see openChoice.
+  const [sealGuard, setSealGuard] = useState(null);
+  const navigate = useNavigate();
   const cameraRef = useRef(null);
 
   // When arriving from the scanner's "Issue DO" (/do?al=...), focus that order:
@@ -168,7 +172,18 @@ export default function DoModule() {
     red: { head: 'bg-red-50 text-red-700 border-red-200', bal: 'text-red-700' },
   };
 
-  function openChoice(al) {
+  /* A DO KEYED HERE CARRIES NO SEALS. So before the form opens, the order
+     is asked whether it has scanned seals waiting for a DO: if it does, the
+     DO belongs on the Scan screen, which puts them on it. Keying anyway is
+     still allowed (a paper DO can be real), but never without being told.
+     No line, or a refusal, asks nothing and opens the form as before. */
+  async function openChoice(al) {
+    const n = await countSealsWaitingForDO(al && al.al_number);
+    if (n > 0) { setSealGuard({ al, n }); return; }
+    openForm(al);
+  }
+
+  function openForm(al) {
     if (AI_SCAN_ENABLED) setChoiceAL(al);
     else setEntry({ al, photoBase64: null });
   }
@@ -354,6 +369,19 @@ export default function DoModule() {
           onSaved={onSaved}
           onClose={() => setEntry(null)}
         />
+      )}
+
+      {sealGuard && (
+        <div className="modal-overlay open" onClick={() => setSealGuard(null)}>
+          <div className="bg-white rounded-[24px] p-6 max-w-sm w-[92%] text-center" onClick={(e) => e.stopPropagation()} data-seal-guard>
+            <Icon name="alert" className="w-10 h-10 mx-auto mb-3 text-amber-500" />
+            <div className="text-sm font-black text-slate-800 mb-2">{t('do.sealsWaitingTitle')}</div>
+            <div className="text-[12px] font-bold text-slate-500 mb-5 leading-relaxed">{t('do.sealsWaitingBody', { al: sealGuard.al.al_number, n: numText(sealGuard.n) })}</div>
+            <button data-guard="scan" onClick={() => { setSealGuard(null); navigate('/scan'); }} className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-black uppercase tracking-wide border-none cursor-pointer mb-2">{t('do.sealsWaitingScan')}</button>
+            <button data-guard="anyway" onClick={() => { const al = sealGuard.al; setSealGuard(null); openForm(al); }} className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-black uppercase tracking-wide border-none cursor-pointer mb-2">{t('do.sealsWaitingAnyway')}</button>
+            <button onClick={() => setSealGuard(null)} className="text-[10px] font-black text-slate-400 hover:text-slate-600 uppercase tracking-widest cursor-pointer border-none bg-transparent">{t('common.cancel')}</button>
+          </div>
+        </div>
       )}
 
       {printPrompt && (

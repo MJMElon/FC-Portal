@@ -36,7 +36,6 @@ import {
   findBarcodeElsewhere,
   cachedSealAllocations,
   fetchSealAllocations,
-  sealFeatureLive,
   sealsForNextDO,
   allocationsOf,
   sealVerdict,
@@ -836,12 +835,12 @@ export default function ScanModule() {
      since its last DO. Added here and not in EntryModal, because the DO
      module's own DOs are keyed with no scanner and carry no seals.
 
-     The keys are put on the payload ONLY when there is a seal to name AND
-     this phone has read seal_allocations at least once. That read is the
-     proof the seal SQL is in: before it, shared_do_records has no
-     seal_ranges column, and a DO naming one would be refused -- online, and
-     then from the offline queue on every sync after. A DO with no seals
-     carries no keys at all, which is what it looked like before.
+     The keys are put on the payload whenever there is a seal to name. They
+     used to wait for this phone to have read seal_allocations once, as the
+     proof the seal SQL was in -- and a phone that had not (new, cleared, or
+     with storage full) issued its DO with NO seals and said nothing, so the
+     scans stayed "with customer" for ever. The column has been in the
+     database since Oct 2026, so that wait now only loses seals.
 
      The payload is queued as it stands, so an offline DO takes its seals
      with it. */
@@ -851,7 +850,7 @@ export default function ScanModule() {
     const codes = sealsMineForDO(progressRef.current[consentId] || defaultProgress(), pointRef.current.id);
     doSealsRef.current = { consentId, codes };
     const seals = codes.filter((c) => sealDigits(c) != null);
-    if (!seals.length || !sealFeatureLive()) return args;
+    if (!seals.length) return args;
     const ranges = compressSeals(seals);
     return {
       ...args,

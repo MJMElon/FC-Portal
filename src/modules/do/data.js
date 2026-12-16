@@ -120,6 +120,30 @@ export async function loadDOsForAL(alNumber) {
 // AL in one request instead of one request per AL — the Signed Consents list
 // needs this for every consent up front to know which are fully collected,
 // not just the one consent someone has opened.
+/* SEALS SCANNED ON AN ORDER AND ON NO DO YET. A DO keyed by hand on this
+   page carries no seals, so issuing one while the order has scans waiting
+   leaves every one of them "with customer" for ever -- DO-HJBX2404/05 and
+   ten more went out that way in Dec 2026, minutes after the scans. The page
+   asks this before it opens the form. Numbers over 999999 are product
+   barcodes, not seals. null is "could not ask" (no line, a refusal), which
+   the caller must not read as nought. */
+export async function countSealsWaitingForDO(alNumber) {
+  if (!alNumber || !navigator.onLine) return null;
+  try {
+    const { count, error } = await supabase
+      .from('fcportal_scan_records')
+      .select('id', { count: 'exact', head: true })
+      .eq('al_number', alNumber)
+      .is('do_number', null)
+      .gte('seal_no', 1)
+      .lte('seal_no', 999999);
+    if (error) return null;
+    return count || 0;
+  } catch (e) {
+    return null;
+  }
+}
+
 export async function loadIssuedQtyByALs(alNumbers) {
   if (!alNumbers || !alNumbers.length) return {};
   const { data, error } = await supabase
