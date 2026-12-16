@@ -113,8 +113,8 @@ const recordScan = scan.slice(scan.indexOf('const recordScan'), scan.indexOf('fu
 is(/sealVerdict\(/.test(recordScan), true, 'recordScan asks sealVerdict');
 is(recordScan.indexOf('sealVerdict(') < recordScan.indexOf('seenRef.current.add(code)'), true,
   'and asks it BEFORE the seal is counted');
-is(/sealFeatureLive\(\)/.test(scan.slice(scan.indexOf('function withSeals'), scan.indexOf('function onDoSaved'))), true,
-  'a DO carries seal keys only once the seal SQL is proved in');
+is(/sealFeatureLive\(\)/.test(scan.slice(scan.indexOf('function withSeals'), scan.indexOf('function onDoSaved'))), false,
+  'a DO carries its seals whatever this phone has cached (the wait dropped them silently)');
 is(/withSeals\(args/.test(scan), true, 'the scan card wraps the DO payload with its seals');
 is(/markSealsOnDO\(/.test(scan.slice(scan.indexOf('function onDoSaved'))), true, 'a saved DO marks its seals as gone');
 const pdf = R('src/lib/pdf.js');

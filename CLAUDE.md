@@ -1620,3 +1620,44 @@ Portal list calls it by a dynamic import (no Leaflet in the list); the FC
 map calls it on open. The map now goes to the phone on its first fix, once.
 Ground outside an outline is still only what was viewed with signal.
 `tests/the_map_works_with_no_signal.cjs`. Nothing to run in the database.
+
+## A culling case switched off on Case Automate greys its button
+
+The office can switch each automatic NELOS title Active / Inactive on Case
+Control, Case Automate (`mjm-ai-system/shared/RUN_ME_nelos_auto_on_off.sql`).
+The database refuses a case under an Inactive title (`NELOS_AUTO_OFF`); the
+Culling Calculator reads the switches (`src/modules/palms/cullingSwitches.js`,
+failing open, the last answer kept for no signal), greys the drone, auditor or
+HQ button whose title is off and says why (`cull.autoOff`).
+`tests/a_switched_off_case_greys_the_button.cjs`.
+
+## The Mata Malam alert screen and the push
+
+`/#/alert/:id` (`components/MmAlert.jsx`) is outside Protected: a worker
+(PIN token) and a staff account both open it. A red circle with the nursery;
+an FC/AFC sees OK, everybody else "Menunggu FC…"; green "✓ name: OK" once
+answered. It rings in the page while open. `MmAlertWatcher` (outside the
+routes) opens it on a push message or a still-open alert, refreshes the
+subscription, and offers "Hidupkan amaran" to anybody the database lists.
+`public/sw.js` shows every push (one notification per alert, tag
+`mm<id>`). The rules are in the office repo,
+`shared/RUN_ME_mata_malam_alert.sql`; `src/lib/mmPush.js` holds the public
+push key. An iPhone receives only from the Home Screen.
+
+## A DO keyed by hand asks about seals waiting for a DO
+
+Dec 2026: twelve DOs (DO-HJBX2402/04/05, DO-3W6XJ902, DO-Z680X703 ...) went
+out with NO `seal_ranges`, minutes after their seals were scanned, so the
+scans stayed "with customer" in Seal Manage for ever. A Scan screen DO
+cannot do that (it refuses with no seal of its own), so they were keyed by
+hand on the DO page, which carries no seals. Two changes:
+
+- **The DO page asks first** (`countSealsWaitingForDO` in `do/data.js`):
+  an order with scanned seals on no DO raises a dialog, *Go to Scan* or
+  *Key in anyway (no seals)*. No line or a refusal asks nothing.
+- **`withSeals` no longer waits for `sealFeatureLive()`**: the seal column
+  has been in the database since Oct 2026, and a phone with no cached
+  allocations (new, cleared, storage full) issued its DO with no seals.
+
+The old twelve were left as they are (the office's choice).
+`tests/a_do_keyed_by_hand_asks_about_waiting_seals.cjs`.

@@ -32,8 +32,8 @@
    cannot hold a file that was never fetched. Field test found it exactly
    that way — sync pressed, airplane mode on, a tab that had not been opened
    online refused to draw. */
-const VER = 'fc-shell-mxmmzfgl';
-const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-X6T-ZAVW.js","./assets/CullingTab-fVzJ4sql.js","./assets/DoModule-BxLcLKSZ.js","./assets/EntryModal-CZzGjw4C.js","./assets/MaintenanceModule-BhFmeOBJ.js","./assets/PalmsBody-C_mZ59kU.js","./assets/PalmsModule-BC9sNSxA.js","./assets/ScanModule-TazQSf8B.js","./assets/TrackMap-D3Ve8l4Q.js","./assets/TrackMap-Dgihpmma.css","./assets/TransplantSheet-DWruOnc5.js","./assets/VerificationBoard-UqilbXXU.js","./assets/WorkerPortal-wFoWX10Q.js","./assets/WorkerTickModal-BQ3gHMQO.js","./assets/ago-Bxn_7WUD.js","./assets/app-DHHezK4B.css","./assets/app-DIdfGnvA.js","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData-DGbyJ-El.js","./assets/cullingOffline-B0nZz5PW.js","./assets/cullingSource-CagZHO6K.js","./assets/extraTasks-DEjepw0a.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-BD-gsymo.js","./assets/purify.es-BwoZCkIS.js","./assets/siteBoundary-BuRL0qho.js","./assets/store-BhXeSoOj.js","./assets/sync-iHVVFwLa.js","./assets/tilePrefetch-DX7Gu8ci.js","./assets/trackWatch-TBtkUApy.js","./assets/u8-C1D4M1Bz.jpeg"];
+const VER = 'fc-shell-mxpoytp5';
+const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-DJZbX9VV.js","./assets/CullingTab-B1ZXT8WB.js","./assets/DoModule-lOIQ8nJ-.js","./assets/EntryModal-BcPKXRP-.js","./assets/MaintenanceModule-Fj-vazt-.js","./assets/PalmsBody-C10lDVrY.js","./assets/PalmsModule-BwsTEXLf.js","./assets/ScanModule-Dvi0oT21.js","./assets/TrackMap-C-P0-RY7.js","./assets/TrackMap-Dgihpmma.css","./assets/TransplantSheet-gfPLU6vI.js","./assets/VerificationBoard-B5zmt9ee.js","./assets/WorkerPortal-CnMMMmUm.js","./assets/WorkerTickModal-Tc3tXafF.js","./assets/ago-Bxn_7WUD.js","./assets/app-9Atc0js9.js","./assets/app-l-c2M1Tk.css","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData-CASBLBMl.js","./assets/cullingOffline-BVnY9vRl.js","./assets/cullingSource-DawN6UuJ.js","./assets/extraTasks-CmGJk1XY.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-8-IKVHNq.js","./assets/purify.es-BwoZCkIS.js","./assets/siteBoundary-Cx-8-Iyj.js","./assets/store-CzjjRYMH.js","./assets/sync-DUEkyn5r.js","./assets/tilePrefetch-dDhOyOV3.js","./assets/trackWatch-Cd6WA0A5.js","./assets/u8-C1D4M1Bz.jpeg"];
 const HTML_WAIT_MS = 4000;
 
 self.addEventListener('install', (e) => {
@@ -127,4 +127,64 @@ self.addEventListener('fetch', (e) => {
       return cached || fetchPromise;
     })
   );
+});
+
+/* ── Mata Malam alert (the clock button) ──
+   The database decides who is told and when (mm_alert_due in the office
+   repository, shared/RUN_ME_mata_malam_alert.sql) and the Edge Function
+   mm-alert sends it here. A push MUST show a notification, or the phone takes
+   the permission back, so every message shows one. All messages about one
+   alert share one tag, so a phone holds one notification per alert and the
+   next minute's ring replaces the last rather than stacking ten.
+   An open page is told as well (postMessage), so a portal on screen goes
+   straight to the alert and rings by itself. */
+function mmTime(at) {
+  try {
+    return new Date(at).toLocaleTimeString('en-MY',
+      { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' });
+  } catch (_) { return ''; }
+}
+
+self.addEventListener('push', (e) => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (_) { p = {}; }
+  const tag = 'mm' + (p.id || '');
+  const title = '⏰ ' + (p.loc || '');
+  e.waitUntil((async () => {
+    try {
+      const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      cs.forEach((c) => { try { c.postMessage({ mm: p }); } catch (_) {} });
+    } catch (_) {}
+    if (p.type === 'done') {
+      const body = p.acked_name ? '✓ ' + p.acked_name + ': OK' : 'Tamat';
+      return self.registration.showNotification(title, {
+        body, tag, renotify: false, silent: true, data: { id: p.id },
+      });
+    }
+    return self.registration.showNotification(title, {
+      body: [p.by, mmTime(p.at)].filter(Boolean).join(' · '),
+      tag, renotify: true, requireInteraction: true,
+      vibrate: [500, 200, 500, 200, 500, 200, 500],
+      data: { id: p.id },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const test = !!(e.notification.data && e.notification.data.test);
+  const id = e.notification.data && e.notification.data.id;
+  /* The test notification shown when the alert is switched on opens the
+     app where it is, never an alert page. */
+  const url = new URL(test ? './' : './#/alert/' + (id || ''), self.registration.scope).href;
+  e.waitUntil((async () => {
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of cs) {
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+        if (!test) { try { c.postMessage({ mmOpen: id }); } catch (_) {} }
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
 });

@@ -128,3 +128,63 @@ self.addEventListener('fetch', (e) => {
     })
   );
 });
+
+/* ── Mata Malam alert (the clock button) ──
+   The database decides who is told and when (mm_alert_due in the office
+   repository, shared/RUN_ME_mata_malam_alert.sql) and the Edge Function
+   mm-alert sends it here. A push MUST show a notification, or the phone takes
+   the permission back, so every message shows one. All messages about one
+   alert share one tag, so a phone holds one notification per alert and the
+   next minute's ring replaces the last rather than stacking ten.
+   An open page is told as well (postMessage), so a portal on screen goes
+   straight to the alert and rings by itself. */
+function mmTime(at) {
+  try {
+    return new Date(at).toLocaleTimeString('en-MY',
+      { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' });
+  } catch (_) { return ''; }
+}
+
+self.addEventListener('push', (e) => {
+  let p = {};
+  try { p = e.data ? e.data.json() : {}; } catch (_) { p = {}; }
+  const tag = 'mm' + (p.id || '');
+  const title = '⏰ ' + (p.loc || '');
+  e.waitUntil((async () => {
+    try {
+      const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      cs.forEach((c) => { try { c.postMessage({ mm: p }); } catch (_) {} });
+    } catch (_) {}
+    if (p.type === 'done') {
+      const body = p.acked_name ? '✓ ' + p.acked_name + ': OK' : 'Tamat';
+      return self.registration.showNotification(title, {
+        body, tag, renotify: false, silent: true, data: { id: p.id },
+      });
+    }
+    return self.registration.showNotification(title, {
+      body: [p.by, mmTime(p.at)].filter(Boolean).join(' · '),
+      tag, renotify: true, requireInteraction: true,
+      vibrate: [500, 200, 500, 200, 500, 200, 500],
+      data: { id: p.id },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const test = !!(e.notification.data && e.notification.data.test);
+  const id = e.notification.data && e.notification.data.id;
+  /* The test notification shown when the alert is switched on opens the
+     app where it is, never an alert page. */
+  const url = new URL(test ? './' : './#/alert/' + (id || ''), self.registration.scope).href;
+  e.waitUntil((async () => {
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of cs) {
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
+        if (!test) { try { c.postMessage({ mmOpen: id }); } catch (_) {} }
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});

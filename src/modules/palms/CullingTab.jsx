@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmtNum, fmtPct } from './cullingData.js';
-import { CULL_LIMIT, HQ_ACTION, actionForPlot, caseBody } from './cullingActions.js';
+import { CULL_LIMIT, CULLING_ACTIONS, HQ_ACTION, actionForPlot, caseBody } from './cullingActions.js';
+import { cachedOff, isAutoOffError, loadOff } from './cullingSwitches.js';
 // Every figure on this screen comes from here.
 import {
   blocksCachedAt, diagnose, figuresBroken, figuresFor, hasFigures, lastLoadWasCached,
@@ -71,6 +72,13 @@ export default function CullingTab({ t, staffName, userId, flash, nurseryKeys, c
   const [picking, setPicking] = useState(false);
   const [typing, setTyping] = useState('');    // the one being keyed now
   const [busy, setBusy] = useState(false);
+  const [offCats, setOffCats] = useState(cachedOff);
+  useEffect(() => {
+    let live = true;
+    loadOff([...CULLING_ACTIONS.map((a) => a.category), HQ_ACTION.category])
+      .then((off) => { if (live && off) setOffCats(off); });
+    return () => { live = false; };
+  }, []);
   /* { at } when the blocks on screen came off the device rather than the
      office; at === 0 means this phone has never had a good read. */
   const [stale, setStale] = useState(null);
@@ -496,9 +504,18 @@ export default function CullingTab({ t, staffName, userId, flash, nurseryKeys, c
        HQ     — still over after a round has already been sent and a second
                 selection keyed. A loop that has been round twice is not a
                 figure to re-count. */
-  const canDrone = allClear;
-  const canFinal = anyOver && saved.rounds < 1;
-  const canHq    = anyOver && saved.rounds >= 1 && keyedThisRound;
+  /* A title switched OFF on Case Automate is a button that cannot raise
+     anything, so it is greyed and the line under the buttons says why. The
+     database refuses it anyway (a_nelos_auto_gate); this is the paint. */
+  const isOff = (a) => !!a && offCats.has(a.category);
+  const wantDrone = allClear;
+  const wantFinal = anyOver && saved.rounds < 1;
+  const wantHq    = anyOver && saved.rounds >= 1 && keyedThisRound;
+  const canDrone = wantDrone && !isOff(action);
+  const canFinal = wantFinal && !isOff(action);
+  const canHq    = wantHq && !isOff(HQ_ACTION);
+  const offNow   = (wantDrone || wantFinal) && isOff(action) ? action
+                 : wantHq && isOff(HQ_ACTION) ? HQ_ACTION : null;
 
   /* The keypad types into ONE batch — the one whose cell was pressed. With
      none chosen it does nothing at all rather than guessing, because a count
@@ -655,7 +672,12 @@ export default function CullingTab({ t, staffName, userId, flash, nurseryKeys, c
          strip above appears — the toast goes, and by the time somebody in the
          office is asked about it there would otherwise be nothing to see. */
       reloadNotSent();
-      flash(t('cull.raiseFailed'));
+      if (isAutoOffError(error)) {
+        setOffCats((prev) => new Set([...prev, action.category]));
+        flash(t('cull.autoOff'));
+      } else {
+        flash(t('cull.raiseFailed'));
+      }
       return;
     }
     /* No signal: it is in the outbox and will go up on its own. The count is
@@ -967,6 +989,12 @@ export default function CullingTab({ t, staffName, userId, flash, nurseryKeys, c
             {busy && canHq ? t('common.saving') : t('cull.actHq')}
           </button>
         </div>
+        {offNow && (
+          <div data-auto-off className="mx-1 rounded-lg bg-[#1c1c1e] border border-[#2c2c2e] px-2.5 py-1
+                          text-[10px] font-bold text-slate-400 text-center">
+            {t('cull.autoOff')}
+          </div>
+        )}
       </div>
 
       {picking && (
