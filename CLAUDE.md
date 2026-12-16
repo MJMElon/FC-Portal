@@ -1330,6 +1330,44 @@ allowed, and something typed that is not a coordinate is refused before
 anything is sent. `mjm-ai-system/CLAUDE.md` has the whole of it, and
 `tests/a_case_can_carry_a_location.cjs` there compares the copies.
 
+## A plot already culled is not on the 2nd cull case
+
+From the 7th, opening this app opens the month's 2nd cull cases, one per
+nursery, through `nops_2nd_cull_open_fc` — and the office Batch Record page
+does the same, so **whichever runs first is the one that stands.** That is
+why a rule about what goes on the case has to be in BOTH, and
+`secondCull.js` has said so in its own words since it was written.
+
+The office, over U13 on the December case: *"U13 虽然schedule上是12月的2nd
+cull, 但实际上我11月已经提早做了 … 如果该月的list里面有batch in a plot 已经
+verify了 就要remove"*. **The due rule is a DATE** — the fourth month after
+the first transplant — so it cannot know somebody went early, and the case
+is a list of work that is NOT done.
+
+`culledKeys` and `withoutCulled` are the rule, pure, beside `dueItems`;
+`SecondCullCard.jsx` reads the rows. Four things in it:
+
+- **THE UNIT IS "batch in a plot"**, the office's own words. A plot with one
+  batch culled and one not keeps its row, carrying only the batch owed.
+- **A nursery left with nothing is DROPPED**, which is the same thing as
+  having had nothing due: the database writes the month row with no case, so
+  the month is still whole and the drone case still fires.
+- **IT READS EVERY 2ND CULL ROW rather than scoping by an `in` on the due
+  batches.** The key is `plotKey`/`batchKey`, so a scoped read would match
+  the column only while every `batch_name` is plain alphanumeric — true of
+  all 658 transplant and cull rows today, and luck rather than a rule. It is
+  one cull per batch per plot, about fifteen a month, and the read is paged.
+- **A READ THAT FAILED OPENS NOTHING.** The case opens ONCE a month and the
+  database returns early ever after, so a list that could not be checked is
+  a list that is wrong for the month with no way back. Throwing leaves the
+  month unopened and the next load asks again. This is the one place here
+  that does not fail open, and the reason is that the write cannot be undone.
+
+**The office's own 2nd cull LIST still shows a culled plot**, read-only and
+marked Verified — it comes off the CASE and nowhere else.
+**Nothing to run in the database.** `tests/second_cull_shows_from_the_7th
+.cjs` is 24 checks and **10 fail on the previous build**, each by name.
+
 ## One order, two scan points, and a reset that clears one phone
 
 An order is often loaded from two places at once. **A scan point is a

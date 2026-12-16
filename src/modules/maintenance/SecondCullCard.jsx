@@ -1,13 +1,16 @@
 import { useEffect } from 'react';
 import { supabase } from '../../lib/supabase.js';
 import {
+  SECOND_CULL_TYPE,
   TRANSPLANT_TYPES,
+  culledKeys,
   dueItems,
   monthKeyOf,
   nurseryCaseText,
   transplantMonthOf,
   secondCullShownOn,
   readSecondCullDay,
+  withoutCulled,
 } from './secondCull.js';
 
 /**
@@ -70,6 +73,24 @@ async function readTransplants(dueYm) {
   return [...inMonth, ...earlier];
 }
 
+/**
+ * Every 2nd cull on record, as plot-and-batch keys.
+ *
+ * NOT SCOPED TO THE DUE BATCHES, and that is the point: the key rule is
+ * batchKey/plotKey, so scoping by an `in` on the normalised names would match
+ * the column only while every batch_name happens to be plain alphanumeric --
+ * true of all 658 transplant and cull rows today, and luck rather than a rule.
+ * It is one 2nd cull per batch per plot, about fifteen a month, and the read
+ * is paged, so the whole of it is one request.
+ */
+async function readCulled() {
+  return culledKeys(await readAllPages(() => supabase
+    .from('shared_inventory_logs')
+    .select('plot_name, batch_name')
+    .eq('transaction_type', SECOND_CULL_TYPE)
+    .order('id', { ascending: true })));
+}
+
 /* NOTHING IS DRAWN. The office: "现在我不要这个出现在FC portal, 我要7号自动开case在
    Nelos, 一个nursery开一个case, assign 给各自的FC". From the 7th, opening the
    FC Portal opens the month cases that are not open yet, one per nursery,
@@ -90,7 +111,14 @@ export default function SecondCullCard({ online }) {
         if (error) throw error;
         const todo = (st || []).filter((r) => !r.opened).map((r) => r.nursery);
         if (!todo.length || gone) return;
-        const { items } = dueItems(await readTransplants(month), month);
+        const { items: all } = dueItems(await readTransplants(month), month);
+        /* A PLOT ALREADY CULLED IS NOT ASKED FOR AGAIN -- withoutCulled says
+           why. A READ THAT FAILED OPENS NOTHING: the case opens ONCE a month
+           and the database returns early ever after, so a list that could not
+           be checked is a list that is wrong for the month with no way back.
+           Throwing leaves the month unopened and the next load asks again. */
+        const items = withoutCulled(all, await readCulled());
+        if (gone) return;
         for (const n of todo) {
           const { plots, body } = nurseryCaseText(month, n, items[n] || []);
           const { error: oe } = await supabase.rpc('nops_2nd_cull_open_fc',

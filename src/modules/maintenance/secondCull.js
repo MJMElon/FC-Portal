@@ -56,6 +56,49 @@ export const NOT_A_PLOT = ['PREMIUM', 'PREMIUMCARE'];
 // The transplant types the Batch Report counts as moved into a plot.
 export const TRANSPLANT_TYPES = ['Transplanted', 'Transplanted_Premium', 'Transplanted_DoubleTone'];
 
+// The record of a 2nd cull. A batch in a plot that carries one is done.
+export const SECOND_CULL_TYPE = '2nd_Culling';
+
+/* THE KEY A 2ND CULL RECORD IS MATCHED ON: one plot AND one batch, which is
+   the unit the office named -- "batch in a plot". A plot with one batch culled
+   and one not keeps its row, carrying only the batch still owed. */
+export function cullKey(plot, batch) {
+  const p = plotKey(plot);
+  const b = batchKey(batch);
+  return p && b ? `${p}#${b}` : '';
+}
+
+/** The plot-and-batch keys that already carry a 2nd cull record. */
+export function culledKeys(rows) {
+  const done = new Set();
+  for (const r of rows || []) {
+    const k = cullKey(r.plot_name, r.batch_name);
+    if (k) done.add(k);
+  }
+  return done;
+}
+
+/**
+ * `items` less every batch in a plot somebody has already culled.
+ *
+ * THE DUE RULE IS A DATE -- the fourth month after the first transplant -- so
+ * it cannot know a plot was done early. The office, over U13 on the December
+ * case: "U13 虽然schedule上是12月的2nd cull, 但实际上我11月已经提早做了 ...
+ * 如果该月的list里面有batch in a plot 已经verify了 就要remove". The case is a
+ * list of work that is NOT done, so a recorded cull comes off it.
+ *
+ * A nursery left with nothing is dropped, which is the same thing as having
+ * had nothing due: the database writes the month row with no case.
+ */
+export function withoutCulled(items, culled) {
+  const out = {};
+  for (const [nursery, list] of Object.entries(items || {})) {
+    const left = (list || []).filter((e) => !culled.has(cullKey(e.plot, e.batch)));
+    if (left.length) out[nursery] = left;
+  }
+  return out;
+}
+
 function monthIndex(ym) {
   const [y, m] = ym.split('-').map(Number);
   return y * 12 + (m - 1);
