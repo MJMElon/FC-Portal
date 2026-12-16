@@ -16,6 +16,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   viewerToken, alertStatus, ackAlert, endAlert, currentAlert, timeOf,
   subscribe, pushSupported, needsHomeScreen, loadMe, bannerSnoozed, snoozeBanner,
+  showTestNotification, testShown,
 } from '../lib/mmPush.js';
 
 const onWorkerPath = (p) => (p || '').startsWith('/worker');
@@ -150,7 +151,7 @@ export function MmAlertScreen() {
 export function MmAlertWatcher() {
   const loc = useLocation();
   const navigate = useNavigate();
-  const [offer, setOffer] = useState(null);   // null, 'ask', 'homescreen'
+  const [offer, setOffer] = useState(null);   // null, 'ask', 'homescreen', 'test', 'done'
   const path = loc.pathname;
   const onAlert = path.startsWith('/alert/');
 
@@ -180,7 +181,10 @@ export function MmAlertWatcher() {
       if (!pushSupported()) { setOffer(needsHomeScreen() ? 'homescreen' : null); return; }
       if (Notification.permission === 'granted') {
         subscribe(token, false).catch(() => {});
-        setOffer(null);
+        /* Switched on before the test notification existed: offer it once,
+           so the phone gets its notification category and can be given a
+           loud sound without waiting for a real alert. */
+        setOffer((o) => (o === 'done' ? o : (!testShown() && !bannerSnoozed() ? 'test' : null)));
       } else if (Notification.permission === 'default' && !bannerSnoozed()) {
         setOffer('ask');
       } else setOffer(null);
@@ -194,9 +198,43 @@ export function MmAlertWatcher() {
   if (onAlert || !offer || path === '/') return null;
   const turnOn = async () => {
     const token = await viewerToken(onWorkerPath(path));
-    try { const r = await subscribe(token, true); if (r === 'on' || r === 'denied') setOffer(null); }
-    catch (_) { /* leave the offer up */ }
+    try {
+      const r = await subscribe(token, true);
+      if (r === 'on') { await test(); return; }
+      if (r === 'denied') setOffer(null);
+    } catch (_) { /* leave the offer up */ }
   };
+  const test = async () => {
+    try { await showTestNotification(); } catch (_) { /* the steps still help */ }
+    setOffer('done');
+  };
+  const android = /Android/i.test(navigator.userAgent || '');
+  if (offer === 'done') {
+    return (
+      <div data-mm-offer="done" style={{ position: 'fixed', left: 12, right: 12, bottom: 12, zIndex: 60,
+        background: '#111827', color: '#fff', borderRadius: 14, padding: '12px 14px', fontSize: 13,
+        lineHeight: 1.45, boxShadow: '0 8px 24px rgba(0,0,0,.25)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+          <span style={{ fontSize: 20 }}>{'⏰'}</span>
+          <b style={{ flex: 1, fontSize: 14 }}>{'Amaran sudah aktif ✓'}</b>
+          <button aria-label="Tutup" onClick={() => setOffer(null)}
+            style={{ background: 'transparent', color: '#fff', border: 0, opacity: .7, fontSize: 16 }}>{'✕'}</button>
+        </div>
+        {android ? (
+          <ol style={{ margin: '0 0 8px 18px', padding: 0 }}>
+            <li>Buka <b>Tetapan &rarr; Aplikasi &rarr; FC Portal</b> (jika tiada, pilih <b>Chrome</b>) &rarr; <b>Pemberitahuan</b>.</li>
+            <li>Tekan jenis pemberitahuan yang baru muncul, pilih <b>Bunyi</b> yang kuat dan berbeza.</li>
+            <li>Hidupkan <b>Atasi Jangan Ganggu</b> jika ada.</li>
+            <li>Matikan <b>Urus aplikasi tidak digunakan</b>, supaya amaran tidak dimatikan sendiri.</li>
+          </ol>
+        ) : (
+          <div style={{ marginBottom: 8 }}>Pastikan telefon <b>tidak senyap</b> dan <b>Jangan Ganggu</b> dimatikan semasa bertugas.</div>
+        )}
+        <button onClick={test} style={{ background: '#374151', color: '#fff', border: 0,
+          borderRadius: 10, padding: '6px 12px', fontWeight: 700 }}>Uji bunyi lagi</button>
+      </div>
+    );
+  }
   return (
     <div data-mm-offer style={{ position: 'fixed', left: 12, right: 12, bottom: 12, zIndex: 60,
       background: '#111827', color: '#fff', borderRadius: 14, padding: '10px 12px', display: 'flex',
@@ -206,9 +244,9 @@ export function MmAlertWatcher() {
         <span style={{ flex: 1 }}>Untuk terima amaran: Kongsi &rarr; Tambah ke Skrin Utama, kemudian buka dari situ.</span>
       ) : (
         <>
-          <span style={{ flex: 1 }}>Hidupkan amaran Mata Malam</span>
-          <button onClick={turnOn} style={{ background: '#ef4444', color: '#fff', border: 0,
-            borderRadius: 10, padding: '6px 12px', fontWeight: 800 }}>Hidupkan</button>
+          <span style={{ flex: 1 }}>{offer === 'test' ? 'Uji bunyi amaran Mata Malam' : 'Hidupkan amaran Mata Malam'}</span>
+          <button onClick={offer === 'test' ? test : turnOn} style={{ background: '#ef4444', color: '#fff', border: 0,
+            borderRadius: 10, padding: '6px 12px', fontWeight: 800 }}>{offer === 'test' ? 'Uji' : 'Hidupkan'}</button>
         </>
       )}
       <button aria-label="Tutup" onClick={() => { snoozeBanner(); setOffer(null); }}
