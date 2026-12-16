@@ -32,8 +32,8 @@
    cannot hold a file that was never fetched. Field test found it exactly
    that way — sync pressed, airplane mode on, a tab that had not been opened
    online refused to draw. */
-const VER = 'fc-shell-mxpogiaj';
-const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-sie6XuwH.js","./assets/CullingTab-BSZfJzq5.js","./assets/DoModule-BJT3G34f.js","./assets/EntryModal-D1juuzvy.js","./assets/MaintenanceModule-BtWq6MZy.js","./assets/PalmsBody-B32khRjp.js","./assets/PalmsModule-BBuGQdWO.js","./assets/ScanModule-DmwLCdZf.js","./assets/TrackMap-CUqcjEAL.js","./assets/TrackMap-Dgihpmma.css","./assets/TransplantSheet-BbsXLYVj.js","./assets/VerificationBoard-DWmfsh9P.js","./assets/WorkerPortal-DDKD3qJb.js","./assets/WorkerTickModal-D07xPGBo.js","./assets/ago-Bxn_7WUD.js","./assets/app-C9tlQraB.js","./assets/app-l-c2M1Tk.css","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData-mVmZugog.js","./assets/cullingOffline-C4vj9C8n.js","./assets/cullingSource-Cc511UN5.js","./assets/extraTasks-CFwtUTbT.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-0PE0w5PB.js","./assets/purify.es-BwoZCkIS.js","./assets/siteBoundary-CheGB91p.js","./assets/store-DqLgIPv4.js","./assets/sync-DOFBFIdd.js","./assets/tilePrefetch-C5Rbl8-j.js","./assets/trackWatch-nc6jVof8.js","./assets/u8-C1D4M1Bz.jpeg"];
+const VER = 'fc-shell-mxpoytp5';
+const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-DJZbX9VV.js","./assets/CullingTab-B1ZXT8WB.js","./assets/DoModule-lOIQ8nJ-.js","./assets/EntryModal-BcPKXRP-.js","./assets/MaintenanceModule-Fj-vazt-.js","./assets/PalmsBody-C10lDVrY.js","./assets/PalmsModule-BwsTEXLf.js","./assets/ScanModule-Dvi0oT21.js","./assets/TrackMap-C-P0-RY7.js","./assets/TrackMap-Dgihpmma.css","./assets/TransplantSheet-gfPLU6vI.js","./assets/VerificationBoard-B5zmt9ee.js","./assets/WorkerPortal-CnMMMmUm.js","./assets/WorkerTickModal-Tc3tXafF.js","./assets/ago-Bxn_7WUD.js","./assets/app-9Atc0js9.js","./assets/app-l-c2M1Tk.css","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData-CASBLBMl.js","./assets/cullingOffline-BVnY9vRl.js","./assets/cullingSource-DawN6UuJ.js","./assets/extraTasks-CmGJk1XY.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-8-IKVHNq.js","./assets/purify.es-BwoZCkIS.js","./assets/siteBoundary-Cx-8-Iyj.js","./assets/store-CzjjRYMH.js","./assets/sync-DUEkyn5r.js","./assets/tilePrefetch-dDhOyOV3.js","./assets/trackWatch-Cd6WA0A5.js","./assets/u8-C1D4M1Bz.jpeg"];
 const HTML_WAIT_MS = 4000;
 
 self.addEventListener('install', (e) => {
@@ -172,13 +172,16 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const test = !!(e.notification.data && e.notification.data.test);
   const id = e.notification.data && e.notification.data.id;
-  const url = new URL('./#/alert/' + (id || ''), self.registration.scope).href;
+  /* The test notification shown when the alert is switched on opens the
+     app where it is, never an alert page. */
+  const url = new URL(test ? './' : './#/alert/' + (id || ''), self.registration.scope).href;
   e.waitUntil((async () => {
     const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of cs) {
       if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
-        try { c.postMessage({ mmOpen: id }); } catch (_) {}
+        if (!test) { try { c.postMessage({ mmOpen: id }); } catch (_) {} }
         return c.focus();
       }
     }
