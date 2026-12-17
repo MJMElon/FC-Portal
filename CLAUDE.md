@@ -1661,3 +1661,28 @@ hand on the DO page, which carries no seals. Two changes:
 
 The old twelve were left as they are (the office's choice).
 `tests/a_do_keyed_by_hand_asks_about_waiting_seals.cjs`.
+
+## A queued DO is never lost in silence
+
+DO-2MAYA301 (14 Dec) and the 16 Dec DO-GWVRZ106 were shared on WhatsApp and
+never reached the system: no DO, no photo, no signature, and no retry ever
+asked for them. Saved with no line, a DO goes on a queue in localStorage
+(`mjm.do.queue.v1`) WITH its photo and signature, and `writeDOQueue`
+swallowed a refusal, so on a phone whose five megabytes PALMS and the caches
+had filled, the screen said "saved offline" over a DO stored nowhere. The
+outbox (`src/lib/outbox.js`) lives in IndexedDB for exactly this reason.
+
+- `writeDOQueue` answers whether the write landed.
+- `queueDO`: if the DO will not fit with its pictures, the pictures go to
+  IndexedDB (`mjm_do_images`, `_setAside`) and the DO stays on the queue
+  marked `imagesAside`; the flush takes them back (`_takeAside`) and drops
+  them once sent. If IndexedDB refuses too, the DO is still sent, marked
+  `imagesLost`.
+- If not even the DO fits, `queueDO` THROWS `DO_QUEUE_FULL`, `persistDO`
+  passes it on and the form stays open with its signature: Save again with a
+  line. Never "saved offline" over nothing.
+- The WhatsApp text of a queued DO says its number may change: the number
+  on the form is a preview, and the database gave DO-GWVRZ106 to the
+  17 Dec DO while the 16 Dec one was lost.
+
+`tests/a_queued_do_is_never_lost.cjs` (12 of 21 fail on the previous code).
