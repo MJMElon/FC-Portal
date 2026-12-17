@@ -614,6 +614,43 @@ export function markSealsOnDO(p, codes) {
   return { ...base, doSeals: list };
 }
 
+/* THE SERVER SAYS WHICH SEALS ARE ON A DO, once it can be asked.
+   markSealsOnDO only ever ADDS, so a seal the phone marked as gone on a DO
+   that never reached the system stayed marked for ever: Issue DO greyed
+   out, "0 / 70" over a log of 70 (2MAYA3, 14 Dec 2026, whose queued DO was
+   lost to a full phone). This puts such a seal back, and only when nothing
+   on the phone could still be carrying it:
+   - the caller asks only when NO DO of the order is waiting on the phone;
+   - a seal still in the scan outbox stays marked (its row is not up yet);
+   - a seal the server rows put on a DO, or one inside the seal_ranges of
+     any DO of the order, stays marked.
+   Every read has to have answered: `serverCodes`, `waiting` and `doRanges`
+   null means "could not ask", and then nothing moves. A card with no
+   doSeals list (old, counted by issuedQty) is left alone. Pure. */
+export function settleSealsOnDO(p, serverCodes, waiting, doRanges) {
+  const base = p || defaultProgress();
+  if (!Array.isArray(base.doSeals)) return base;
+  if (!Array.isArray(serverCodes) || !waiting || !Array.isArray(doRanges)) return base;
+  const onServer = new Set(serverCodes.map(sealKey));
+  const nos = (r) => {
+    const a = Number(String(r && (r.start ?? r.start_no) || '').replace(/\D+/g, ''));
+    const b = Number(String(r && (r.end ?? r.end_no ?? r.start ?? r.start_no) || '').replace(/\D+/g, ''));
+    return [a, b];
+  };
+  const inRange = (c) => {
+    const n = Number(String(c).replace(/\D+/g, ''));
+    if (!n) return false;
+    return doRanges.some((r) => { const [a, b] = nos(r); return a && b && n >= a && n <= b; });
+  };
+  const waitingKeys = new Set([...waiting].map(sealKey));
+  const keep = base.doSeals.filter((c) => {
+    const k = sealKey(c);
+    return onServer.has(k) || waitingKeys.has(k) || inRange(c);
+  });
+  if (keep.length === base.doSeals.length) return base;
+  return { ...base, doSeals: keep };
+}
+
 // ── Multi-device sync via Supabase (fcportal_scan_records table) ──────────────
 
 // Persist a single scan event. ON CONFLICT DO NOTHING → unique(consent_id, barcode)

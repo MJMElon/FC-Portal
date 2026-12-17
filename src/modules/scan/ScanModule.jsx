@@ -41,6 +41,7 @@ import {
   sealVerdict,
   barcodeKey,
   markSealsOnDO,
+  settleSealsOnDO,
   fetchSealsOnDO,
   resetUnsynced,
   resetScansOnServer,
@@ -377,12 +378,34 @@ export default function ScanModule() {
      another point has since reset is taken off here too. A read that fails
      changes nothing. */
   function markServerDOSeals(cardId, scanIds) {
-    fetchSealsOnDO(scanIds).then((codes) => {
-      if (!codes.length) return;
+    fetchSealsOnDO(scanIds).then(async (codes) => {
+      /* With no DO of this order waiting on the phone, the server is the
+         answer: a seal marked as on a DO that no DO carries is put back
+         (settleSealsOnDO). Every read must answer, or nothing moves. */
+      let settle = null;
+      const card = (consentsRef.current || []).find((x) => x.id === cardId);
+      if (doQueuedFor(cardId) === false && navigator.onLine && card && card.al_number) {
+        const [waiting, dos] = await Promise.all([
+          waitingScanCodes(scanIds),
+          loadDOsForAL(card.al_number).catch(() => null),
+        ]);
+        const ranges = Array.isArray(dos)
+          ? dos.flatMap((d) => {
+              let r = d && d.seal_ranges;
+              if (typeof r === 'string') { try { r = JSON.parse(r); } catch (_) { r = null; } }
+              return Array.isArray(r) ? r : [];
+            })
+          : null;
+        settle = { waiting, ranges };
+      }
+      if (!codes.length && !settle) return;
       setProgress((prev) => {
         const cur = prev[cardId] || defaultProgress();
-        const next = markSealsOnDO(cur, codes);
-        if ((next.doSeals || []).length === (cur.doSeals || []).length && Array.isArray(cur.doSeals)) return prev;
+        let next = codes.length ? markSealsOnDO(cur, codes) : cur;
+        if (settle) next = settleSealsOnDO(next, codes, settle.waiting, settle.ranges);
+        if (next === cur) return prev;
+        if ((next.doSeals || []).length === (cur.doSeals || []).length && Array.isArray(cur.doSeals)
+          && (next.doSeals || []).every((c, i) => c === cur.doSeals[i])) return prev;
         const map = { ...prev, [cardId]: next };
         saveProgress(map);
         return map;
