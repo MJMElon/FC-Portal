@@ -924,7 +924,7 @@ export default function ScanModule() {
     setActiveId(null);
     setDoQueue(doQueueSummary());
     flash(queued ? t('do.savedOffline') : t('do.doSavedToast', { do: payload.do_number }), 'done');
-    const printJob = { payload, sigDataUrl, al, plots: doPlots, photoBase64 };
+    const printJob = { payload, sigDataUrl, al, plots: doPlots, photoBase64, queued: !!queued };
     // Same rule as the DO module: a queued (offline) save has no server row
     // yet to tick workers against, so it falls straight to the print prompt.
     if (!queued && savedRow) {
@@ -973,6 +973,10 @@ export default function ScanModule() {
     }
 
     lines.push('', `*Total Qty: ${p.total_qty || 0}*`);
+    /* A DO still waiting on this phone is not in the system yet, and the
+       number it carries is the form preview: the database may give it
+       another one when it arrives (DO-GWVRZ106, 16 Dec). Said, not hidden. */
+    if (pp.queued) lines.push('', '_Not yet sent to the system. The DO number may change when it syncs._');
     if (SHOW_SEALS_ON_DO && Array.isArray(p.seal_ranges) && p.seal_ranges.length) {
       lines.push(`Seal No: ${formatSealRanges(p.seal_ranges)}`, `Seal Qty: ${p.seal_qty || 0}`);
     }
