@@ -1686,3 +1686,15 @@ outbox (`src/lib/outbox.js`) lives in IndexedDB for exactly this reason.
   17 Dec DO while the 16 Dec one was lost.
 
 `tests/a_queued_do_is_never_lost.cjs` (12 of 21 fail on the previous code).
+
+## A DO that never reached the system gives its seals back
+
+Issue DO marks the phone's seals as on a DO (`markSealsOnDO`) before the DO is
+sent, and that list only ever grew. 2MAYA3 (14 Dec 2026) had its queued DO
+lost to a full phone, so three days later the scan screen read 0 / 70 over a
+log of 70 and Issue DO was greyed out for good. `settleSealsOnDO` in
+`store.js` is the server answering: run from `markServerDOSeals` only when NO
+DO of the order is queued on the phone, it takes a seal off the list unless
+the server rows put it on a DO, a DO's `seal_ranges` holds it, or it is still
+in the scan outbox. Any read that fails moves nothing.
+`tests/a_lost_do_gives_its_seals_back.cjs` (9 fail on the previous code).
