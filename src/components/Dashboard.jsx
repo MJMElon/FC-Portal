@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { canBarcode, canDo, canMaintain } from '../lib/access.js';
@@ -10,14 +11,10 @@ import { useOnline } from '../hooks/useOnline.js';
 import { allowedNurseries, nurseryKey } from '../lib/access.js';
 import SyncButton from './SyncButton.jsx';
 import Icon from './Icon.jsx';
-
-/* Machinery: the Worker CMMS phone screens (diesel usage record, machine
-   service and repair requests). They are kept in CMMS 2 (the Machinery
-   Portal); this system only LINKS to them. `from=nursery` tells CMMS 2 which
-   system the phone came from, and its Worker CMMS setting decides the
-   modules shown here and where Home comes back to. The person signs in
-   there with their MJM Intranet login and must be a CMMS 2 user. */
-const MACHINERY_URL = 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/?from=nursery#/app';
+/* Machinery is kept in CMMS 2 and only linked to from here. Which of its three
+   modules are shown is the Nursery row of CMMS 2's Worker CMMS setting — see
+   lib/machinery.js for the read and its fail-open rule. */
+import { cachedMachineryModules, fetchMachineryModules, machineryTiles, machineryUrl } from '../lib/machinery.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
@@ -84,10 +81,20 @@ export default function Dashboard() {
       : []),
   ];
   // Machinery is another system's screens (CMMS 2), so it has no switch in
-  // FC Portal User Access: CMMS 2 decides who may do what once it is open.
-  const machineryModules = [
-    { href: MACHINERY_URL, icon: 'tool', fg: 'text-amber-600', tint: 'bg-amber-100', title: t('dash.machineryTitle') },
-  ];
+  // FC Portal User Access: the Worker CMMS setting there decides WHICH of its
+  // modules this system offers (one tile each), and CMMS 2 User Access decides
+  // what the person may do once it is open. Asked again whenever the line comes
+  // back; until an answer has ever arrived, all three are shown.
+  const [machKeys, setMachKeys] = useState(() => cachedMachineryModules());
+  useEffect(() => {
+    if (!online) return undefined;
+    let live = true;
+    fetchMachineryModules().then((keys) => { if (live && keys) setMachKeys(keys); });
+    return () => { live = false; };
+  }, [online]);
+  const machineryModules = machineryTiles(machKeys).map((m) => ({
+    href: machineryUrl(m.path), icon: m.icon, fg: m.fg, tint: m.tint, title: t(m.titleKey),
+  }));
   // Maintenance no longer has a tile of its own here — Maintenance Status
   // already answers "how much is done" and opening the module from a
   // second button beside it was two tiles for one question. MaintenanceBoard
@@ -119,10 +126,14 @@ export default function Dashboard() {
         {/* 2nd cull, under Maintenance Status: the FC's own list for this month. */}
         {canMaintain(permissions, 'view') && <SecondCullCard allowed={maintKeys} online={online} />}
 
-        {/* Machinery (diesel record, service and repair requests): opens CMMS 2. */}
-        <div className="mt-4">
-          <ModuleGrid items={machineryModules} />
-        </div>
+        {/* Machinery: one tile per module the Nursery row of CMMS 2's Worker
+            CMMS setting ticks. None ticked, no section at all. */}
+        {machineryModules.length > 0 && (
+          <div className="mt-4" data-testid="machinery-section">
+            <h2 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-2 px-1">{t('dash.machineryTitle')}</h2>
+            <ModuleGrid items={machineryModules} />
+          </div>
+        )}
       </div>
     </div>
   );
