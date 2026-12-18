@@ -14,6 +14,7 @@ import Icon from './Icon.jsx';
    modules are shown is System Setting -> Portal View & Function, the FC Portal
    column of the Machinery row — see lib/machinery.js. */
 import { machineryTiles, machineryUrl } from '../lib/machinery.js';
+import { useWorkerCmmsAccess } from '../lib/workerCmmsAccess.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
@@ -59,7 +60,7 @@ function ModuleGrid({ items }) {
 }
 
 export default function Dashboard() {
-  const { staffName, permissions, company } = useAuth();
+  const { session, staffName, permissions, company } = useAuth();
   const { t } = useLang();
   const online = useOnline();
   const maintNurseries = allowedNurseries(permissions, 'maintenance');
@@ -82,7 +83,9 @@ export default function Dashboard() {
   // Machinery is another system's screens (CMMS 2). Which of its modules this
   // portal shows (one tile each) is the FC Portal column of System Setting,
   // Portal View & Function; CMMS 2 decides what the person may do once open.
-  const machineryModules = machineryTiles(company).map((m) => ({
+  // ...and only for a person CMMS 2 User Access gives Worker CMMS ("Use Worker CMMS").
+  const workerCmms = useWorkerCmmsAccess(session);
+  const machineryModules = (workerCmms ? machineryTiles(company) : []).map((m) => ({
     href: machineryUrl(m.path), icon: m.icon, fg: m.fg, tint: m.tint, title: t(m.titleKey),
   }));
   // Maintenance no longer has a tile of its own here — Maintenance Status
