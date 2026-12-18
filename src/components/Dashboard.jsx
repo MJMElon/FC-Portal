@@ -10,10 +10,11 @@ import { useOnline } from '../hooks/useOnline.js';
 import { allowedNurseries, nurseryKey } from '../lib/access.js';
 import SyncButton from './SyncButton.jsx';
 import Icon from './Icon.jsx';
-/* Machinery is kept in CMMS 2 and only linked to from here. Which of its three
-   modules are shown is System Setting -> Portal View & Function, the FC Portal
-   column of the Machinery row — see lib/machinery.js. */
-import { machineryTiles, machineryUrl } from '../lib/machinery.js';
+/* Machinery is kept in CMMS 2 and only linked to from here: one tile opens the
+   Machinery page (modules/machinery). Which modules that page lists is System
+   Setting -> Portal View & Function, the FC Portal column of the Machinery
+   row — see lib/machinery.js. */
+import { machineryTiles } from '../lib/machinery.js';
 import { useWorkerCmmsAccess } from '../lib/workerCmmsAccess.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
@@ -26,7 +27,7 @@ import { useWorkerCmmsAccess } from '../lib/workerCmmsAccess.js';
    and smaller to fit it: a shrunk icon, a shrunk badge, and a title that
    wraps to two lines instead of forcing the tile wide. A single tile (the
    Culling Calculator on its own) simply sits in the first slot. */
-function ModuleGrid({ items }) {
+export function ModuleGrid({ items }) {
   const { t } = useLang();
   return (
     <div className="grid grid-cols-2 gap-2.5">
@@ -80,14 +81,14 @@ export default function Dashboard() {
       ? [{ to: '/do', icon: 'clipboard', fg: 'text-emerald-600', tint: 'bg-emerald-100', title: t('dash.doTitle') }]
       : []),
   ];
-  // Machinery is another system's screens (CMMS 2). Which of its modules this
-  // portal shows (one tile each) is the FC Portal column of System Setting,
-  // Portal View & Function; CMMS 2 decides what the person may do once open.
-  // ...and only for a person CMMS 2 User Access gives Worker CMMS ("Use Worker CMMS").
+  // Machinery is another system's screens (CMMS 2): ONE tile here, opening the
+  // Machinery page, which lists its modules (modules/machinery). The tile shows
+  // only while that page has something on it: CMMS 2 gives this person Worker
+  // CMMS, and System Setting leaves at least one module on for the FC Portal.
   const workerCmms = useWorkerCmmsAccess(session);
-  const machineryModules = (workerCmms ? machineryTiles(company) : []).map((m) => ({
-    href: machineryUrl(m.path), icon: m.icon, fg: m.fg, tint: m.tint, title: t(m.titleKey),
-  }));
+  const machineryModules = workerCmms && machineryTiles(company).length > 0
+    ? [{ to: '/machinery', icon: 'tool', fg: 'text-amber-600', tint: 'bg-amber-100', title: t('dash.machineryTitle') }]
+    : [];
   // Maintenance no longer has a tile of its own here — Maintenance Status
   // already answers "how much is done" and opening the module from a
   // second button beside it was two tiles for one question. MaintenanceBoard
@@ -119,11 +120,9 @@ export default function Dashboard() {
         {/* 2nd cull, under Maintenance Status: the FC's own list for this month. */}
         {canMaintain(permissions, 'view') && <SecondCullCard allowed={maintKeys} online={online} />}
 
-        {/* Machinery: one tile per module the Nursery row of CMMS 2's Worker
-            CMMS setting ticks. None ticked, no section at all. */}
+        {/* Machinery: one tile, opening the page with its three modules. */}
         {machineryModules.length > 0 && (
           <div className="mt-4" data-testid="machinery-section">
-            <h2 className="text-[11px] font-black text-slate-500 uppercase tracking-widest mb-2 px-1">{t('dash.machineryTitle')}</h2>
             <ModuleGrid items={machineryModules} />
           </div>
         )}

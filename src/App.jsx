@@ -24,6 +24,7 @@ const DoModule = lazy(() => import('./modules/do/DoModule.jsx'));
 const MaintenanceModule = lazy(() => import('./modules/maintenance/MaintenanceModule.jsx'));
 const PalmsModule = lazy(() => import('./modules/palms/PalmsModule.jsx'));
 const CullingModule = lazy(() => import('./modules/palms/CullingModule.jsx'));
+const MachineryModule = lazy(() => import('./modules/machinery/MachineryModule.jsx'));
 // The 555 Worker Portal — the other front door on this domain. Lazy like the
 // rest: a Field Conductor never loads a byte of it, and a worker never loads
 // the scanner.
@@ -234,6 +235,21 @@ export default function App() {
                 </Suspense>
               </ErrorBoundary>
             </PageGate>
+          </Protected>
+        }
+      />
+      {/* Machinery: the page the dashboard's one Machinery tile opens, with a
+          tile per module that leaves for CMMS 2. Its own rule decides what is
+          on it (modules/machinery), so no PageGate. */}
+      <Route
+        path="/machinery"
+        element={
+          <Protected>
+            <ErrorBoundary>
+              <Suspense fallback={<Loading />}>
+                <MachineryModule />
+              </Suspense>
+            </ErrorBoundary>
           </Protected>
         }
       />

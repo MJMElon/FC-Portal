@@ -31,6 +31,14 @@ const eq = (name, got, want) => {
   }
   const dash = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'Dashboard.jsx'), 'utf8');
   eq('the dashboard asks the company switches, not CMMS 2', [/machineryTiles\(company\)/.test(dash), /fetchMachineryModules/.test(dash)], [true, false]);
+  /* The three are combined under ONE Machinery tile, which opens /machinery. */
+  eq('the dashboard draws one Machinery tile, to /machinery, and no module tiles',
+     [/to: '\/machinery'/.test(dash), /machineryUrl/.test(dash)], [true, false]);
+  const page = fs.readFileSync(path.join(__dirname, '..', 'src', 'modules', 'machinery', 'MachineryModule.jsx'), 'utf8');
+  eq('the Machinery page lists the modules off the same rule',
+     [/machineryTiles\(company\)/.test(page), /machineryUrl\(m\.path\)/.test(page), /useWorkerCmmsAccess/.test(page)], [true, true, true]);
+  const app = fs.readFileSync(path.join(__dirname, '..', 'src', 'App.jsx'), 'utf8');
+  eq('the app routes /machinery to that page', /path="\/machinery"[\s\S]{0,300}<MachineryModule \/>/.test(app), true);
   console.log(`\n${passes} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);
 })();
