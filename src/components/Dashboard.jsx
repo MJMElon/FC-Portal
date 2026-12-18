@@ -11,6 +11,14 @@ import { allowedNurseries, nurseryKey } from '../lib/access.js';
 import SyncButton from './SyncButton.jsx';
 import Icon from './Icon.jsx';
 
+/* Machinery: the Worker CMMS phone screens (diesel usage record, machine
+   service and repair requests). They are kept in CMMS 2 (the Machinery
+   Portal); this system only LINKS to them. `from=nursery` tells CMMS 2 which
+   system the phone came from, and its Worker CMMS setting decides the
+   modules shown here and where Home comes back to. The person signs in
+   there with their MJM Intranet login and must be a CMMS 2 user. */
+const MACHINERY_URL = 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/?from=nursery#/app';
+
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
    would remount its children on every Dashboard re-render, which matters
@@ -25,10 +33,14 @@ function ModuleGrid({ items }) {
   const { t } = useLang();
   return (
     <div className="grid grid-cols-2 gap-2.5">
-      {items.map((m) => (
-        <Link
-          key={m.to}
-          to={m.to}
+      {items.map((m) => {
+        // A tile with `href` leaves this app (Machinery, kept in CMMS 2).
+        const Tile = m.href ? 'a' : Link;
+        const where = m.href ? { href: m.href } : { to: m.to };
+        return (
+        <Tile
+          key={m.href || m.to}
+          {...where}
           className="bg-white rounded-2xl border border-slate-200 shadow-[0_4px_16px_rgba(0,0,0,.06)] hover:shadow-[0_8px_32px_rgba(0,0,0,.12)] hover:-translate-y-0.5 hover:border-emerald-500 transition-all p-2.5 flex items-center gap-2 no-underline min-w-0"
         >
           <div className={`w-9 h-9 ${m.tint} rounded-lg flex items-center justify-center shrink-0 ${m.fg}`}>
@@ -43,8 +55,9 @@ function ModuleGrid({ items }) {
               <span className="text-[8.5px] font-black text-emerald-600 uppercase tracking-widest">{t('common.active')}</span>
             </div>
           </div>
-        </Link>
-      ))}
+        </Tile>
+        );
+      })}
     </div>
   );
 }
@@ -69,6 +82,11 @@ export default function Dashboard() {
     ...(canDo(permissions, 'view')
       ? [{ to: '/do', icon: 'clipboard', fg: 'text-emerald-600', tint: 'bg-emerald-100', title: t('dash.doTitle') }]
       : []),
+  ];
+  // Machinery is another system's screens (CMMS 2), so it has no switch in
+  // FC Portal User Access: CMMS 2 decides who may do what once it is open.
+  const machineryModules = [
+    { href: MACHINERY_URL, icon: 'tool', fg: 'text-amber-600', tint: 'bg-amber-100', title: t('dash.machineryTitle') },
   ];
   // Maintenance no longer has a tile of its own here — Maintenance Status
   // already answers "how much is done" and opening the module from a
@@ -100,6 +118,11 @@ export default function Dashboard() {
         {canMaintain(permissions, 'view') && <MaintenanceBoard />}
         {/* 2nd cull, under Maintenance Status: the FC's own list for this month. */}
         {canMaintain(permissions, 'view') && <SecondCullCard allowed={maintKeys} online={online} />}
+
+        {/* Machinery (diesel record, service and repair requests): opens CMMS 2. */}
+        <div className="mt-4">
+          <ModuleGrid items={machineryModules} />
+        </div>
       </div>
     </div>
   );
