@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { canBarcode, canDo, canMaintain } from '../lib/access.js';
@@ -12,9 +11,9 @@ import { allowedNurseries, nurseryKey } from '../lib/access.js';
 import SyncButton from './SyncButton.jsx';
 import Icon from './Icon.jsx';
 /* Machinery is kept in CMMS 2 and only linked to from here. Which of its three
-   modules are shown is the Nursery row of CMMS 2's Worker CMMS setting — see
-   lib/machinery.js for the read and its fail-open rule. */
-import { cachedMachineryModules, fetchMachineryModules, machineryTiles, machineryUrl } from '../lib/machinery.js';
+   modules are shown is System Setting -> Portal View & Function, the FC Portal
+   column of the Machinery row — see lib/machinery.js. */
+import { machineryTiles, machineryUrl } from '../lib/machinery.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
@@ -60,7 +59,7 @@ function ModuleGrid({ items }) {
 }
 
 export default function Dashboard() {
-  const { staffName, permissions } = useAuth();
+  const { staffName, permissions, company } = useAuth();
   const { t } = useLang();
   const online = useOnline();
   const maintNurseries = allowedNurseries(permissions, 'maintenance');
@@ -80,19 +79,10 @@ export default function Dashboard() {
       ? [{ to: '/do', icon: 'clipboard', fg: 'text-emerald-600', tint: 'bg-emerald-100', title: t('dash.doTitle') }]
       : []),
   ];
-  // Machinery is another system's screens (CMMS 2), so it has no switch in
-  // FC Portal User Access: the Worker CMMS setting there decides WHICH of its
-  // modules this system offers (one tile each), and CMMS 2 User Access decides
-  // what the person may do once it is open. Asked again whenever the line comes
-  // back; until an answer has ever arrived, all three are shown.
-  const [machKeys, setMachKeys] = useState(() => cachedMachineryModules());
-  useEffect(() => {
-    if (!online) return undefined;
-    let live = true;
-    fetchMachineryModules().then((keys) => { if (live && keys) setMachKeys(keys); });
-    return () => { live = false; };
-  }, [online]);
-  const machineryModules = machineryTiles(machKeys).map((m) => ({
+  // Machinery is another system's screens (CMMS 2). Which of its modules this
+  // portal shows (one tile each) is the FC Portal column of System Setting,
+  // Portal View & Function; CMMS 2 decides what the person may do once open.
+  const machineryModules = machineryTiles(company).map((m) => ({
     href: machineryUrl(m.path), icon: m.icon, fg: m.fg, tint: m.tint, title: t(m.titleKey),
   }));
   // Maintenance no longer has a tile of its own here — Maintenance Status
