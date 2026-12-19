@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { canBarcode, canDo, canMaintain } from '../lib/access.js';
@@ -15,7 +16,7 @@ import Icon from './Icon.jsx';
    Setting -> Portal View & Function, the FC Portal column of the Machinery
    row — see lib/machinery.js. */
 import { machineryTiles } from '../lib/machinery.js';
-import { useWorkerCmms } from '../lib/workerCmmsAccess.js';
+import { prepareMachinery, useWorkerCmms } from '../lib/workerCmmsAccess.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
@@ -62,7 +63,7 @@ export function ModuleGrid({ items }) {
 
 export default function Dashboard() {
   const { session, staffName, permissions, company } = useAuth();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const online = useOnline();
   const maintNurseries = allowedNurseries(permissions, 'maintenance');
   const maintKeys = maintNurseries === null ? null : new Set((maintNurseries || []).map(nurseryKey));
@@ -89,6 +90,10 @@ export default function Dashboard() {
   const machineryModules = workerCmms.access && machineryTiles(company, workerCmms.modules).length > 0
     ? [{ to: '/machinery', icon: 'tool', fg: 'text-amber-600', tint: 'bg-amber-100', title: t('dash.machineryTitle') }]
     : [];
+  // The one-time sign-in to CMMS 2 is asked for while the dashboard shows, so a
+  // Machinery tile opens at once when it is tapped (lib/workerCmmsAccess.js).
+  const machineryOn = machineryModules.length > 0;
+  useEffect(() => { if (machineryOn) prepareMachinery(session, lang); }, [machineryOn, session, lang]);
   // Maintenance no longer has a tile of its own here — Maintenance Status
   // already answers "how much is done" and opening the module from a
   // second button beside it was two tiles for one question. MaintenanceBoard

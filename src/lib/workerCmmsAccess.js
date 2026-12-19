@@ -108,3 +108,34 @@ export async function machineryHandover(session, lang) {
     clearTimeout(timer);
   }
 }
+
+/* Tapping a Machinery tile should open it at once, not wait for CMMS 2. So the
+   one-time sign-in is asked for AHEAD of the tap (prepareMachinery: when the
+   dashboard or the Machinery page shows) and the tap only reads it. A sign-in
+   is single-use and only the newest one works, so the answer is kept once,
+   used once, and a fresh one is asked for after it is used. One older than
+   FRESH_MS is not trusted and is asked for again. */
+const FRESH_MS = 4 * 60 * 1000;
+let prepared = null; // { key, at, promise, value }
+
+export function prepareMachinery(session, lang) {
+  const key = (session?.access_token || '') + '|' + (lang || '');
+  if (!session?.access_token) return;
+  if (prepared && prepared.key === key && Date.now() - prepared.at < FRESH_MS) return;
+  const p = { key, at: Date.now(), value: undefined };
+  p.promise = machineryHandover(session, lang).then((v) => { p.value = v; return v; });
+  prepared = p;
+}
+
+/** The sign-in for a tap: at once when it was prepared, else asked for now. Used once. */
+export function takeMachineryHandover(session, lang) {
+  const key = (session?.access_token || '') + '|' + (lang || '');
+  const p = prepared;
+  prepared = null;
+  if (p && p.key === key && Date.now() - p.at < FRESH_MS) {
+    if (p.value !== undefined && p.value !== '') return p.value; // ready: no waiting
+    if (p.value === undefined) return p.promise; // still on its way: wait for it
+    // it came back empty (no signal then): ask again now
+  }
+  return machineryHandover(session, lang);
+}
