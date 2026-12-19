@@ -57,3 +57,35 @@ export function useWorkerCmmsAccess(session) {
   return access;
 }
 
+
+/* A Machinery tile pressed: open Worker CMMS SIGNED IN as this person, the way
+   Mantap does. CMMS 2 checks this portal's sign-in again and hands back a
+   one-time CMMS 2 sign-in (token_hash) and a code for the person (mu), which go
+   on the link after the route (#/app/fuel?mt=…&mu=…&lang=…) and are read once
+   by Worker CMMS (worker/src/lib/linkIn.js in MJM-Machinery-Portal). The same
+   press also brings CMMS 2 this portal's Machinery switches, which decide the
+   modules inside. No answer (no signal, a refusal): the plain link, as before —
+   Worker CMMS then asks for its own sign-in, or keeps the one it has. */
+export async function machineryHandover(session, lang) {
+  const token = session?.access_token || '';
+  if (!token || (typeof navigator !== 'undefined' && navigator.onLine === false)) return '';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(CHECK_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', apikey: CMMS_ANON, authorization: `Bearer ${CMMS_ANON}` },
+      body: JSON.stringify({ system: 'nursery', token, session: true }),
+      signal: ctl.signal,
+    });
+    const a = r.ok ? await r.json() : null;
+    if (!a || !a.access || !a.token_hash || !a.mu) return '';
+    const q = new URLSearchParams({ mt: a.token_hash, mu: a.mu });
+    if (lang === 'en' || lang === 'ms') q.set('lang', lang);
+    return q.toString();
+  } catch {
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}

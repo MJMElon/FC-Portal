@@ -34,7 +34,7 @@ export function ModuleGrid({ items }) {
       {items.map((m) => {
         // A tile with `href` leaves this app (Machinery, kept in CMMS 2).
         const Tile = m.href ? 'a' : Link;
-        const where = m.href ? { href: m.href } : { to: m.to };
+        const where = m.href ? { href: m.href, ...(m.onClick ? { onClick: m.onClick } : {}) } : { to: m.to };
         return (
         <Tile
           key={m.href || m.to}
@@ -50,7 +50,7 @@ export function ModuleGrid({ items }) {
             </h3>
             <div className="flex items-center gap-1 mt-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="text-[8.5px] font-black text-emerald-600 uppercase tracking-widest">{t('common.active')}</span>
+              <span className="text-[8.5px] font-black text-emerald-600 uppercase tracking-widest">{m.busy ? t('common.loading') : t('common.active')}</span>
             </div>
           </div>
         </Tile>
