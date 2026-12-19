@@ -4,8 +4,8 @@ import { useLang } from '../../context/LanguageContext.jsx';
 import TopNav from '../../components/TopNav.jsx';
 import { ModuleGrid } from '../../components/Dashboard.jsx';
 import { machineryTiles, machineryUrl } from '../../lib/machinery.js';
-import { useState } from 'react';
-import { machineryHandover, useWorkerCmms } from '../../lib/workerCmmsAccess.js';
+import { useEffect, useState } from 'react';
+import { prepareMachinery, takeMachineryHandover, useWorkerCmms } from '../../lib/workerCmmsAccess.js';
 
 /* The Machinery page: the dashboard has ONE Machinery tile, and this is what
    it opens. The three modules (Diesel Usage Record, Machine Service &
@@ -25,14 +25,18 @@ export default function MachineryModule() {
   const { t, lang } = useLang();
   const { access, modules } = useMachineryModules();
   const [opening, setOpening] = useState('');
+  // The sign-in is asked for now, so a tap opens the module at once
+  useEffect(() => { if (access) prepareMachinery(session, lang); }, [access, session, lang]);
   // Pressed: ask CMMS 2 for a one-time sign-in first, so Worker CMMS opens
   // signed in as this person (lib/workerCmmsAccess.js). The plain link without.
   async function open(e, href) {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab: the plain link
     e.preventDefault();
     if (opening) return;
+    const ready = takeMachineryHandover(session, lang);
+    if (typeof ready === 'string') { window.location.href = ready ? `${href}?${ready}` : href; return; }
     setOpening(href);
-    const extra = await machineryHandover(session, lang);
+    const extra = await ready;
     window.location.href = extra ? `${href}?${extra}` : href;
   }
   if (access === false || (access === true && modules.length === 0)) {
