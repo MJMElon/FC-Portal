@@ -13,9 +13,9 @@ import { functionVetoed, moduleVetoed } from './portalSettings.js';
    MACHINERY_FUNCTIONS in mjm-ai-system/scan/scan_system_setting.html too.
    Change one, change the other.
 
-   CMMS 2's own Worker CMMS setting (the Nursery row) still decides what
-   Worker CMMS lets the nursery do once the tile is pressed: that app hides
-   a module its system has not ticked. This file does not read it. */
+   CMMS 2's own Worker CMMS setting (the Nursery row) ALSO decides: a module
+   it has not ticked for the Nursery is not shown here either (machineryTiles'
+   second argument), and Worker CMMS hides it too once the tile is pressed. */
 export const MACHINERY_SYSTEM = 'nursery';
 export const MACHINERY_BASE = 'https://mjmelon.github.io/MJM-Machinery-Portal/worker/';
 export const MACHINERY_KEY = 'machinery';
@@ -32,8 +32,16 @@ export const machineryUrl = (path) => `${MACHINERY_BASE}?from=${MACHINERY_SYSTEM
 
 /* The tiles this portal shows: none when the Machinery row is off, otherwise
    every module whose own switch is not off. No answer (company null) is no
-   veto, so all three. */
-export function machineryTiles(company) {
+   veto, so all three.
+
+   AND only the modules CMMS 2's own Worker CMMS setting opens for the Nursery
+   (`cmmsModules`, the keys its Nursery row ticks, handed back by
+   worker-cmms-check — lib/workerCmmsAccess.js). Both sides have to allow a
+   module: CMMS 2 unticking Machinery breakdown for the Nursery hides the tile
+   here too. null (no answer yet, or an older CMMS 2) is no veto. */
+export function machineryTiles(company, cmmsModules = null) {
   if (moduleVetoed(company, MACHINERY_KEY)) return [];
-  return MACHINERY_MODULES.filter((m) => !functionVetoed(company, MACHINERY_KEY, m.key));
+  return MACHINERY_MODULES.filter((m) =>
+    !functionVetoed(company, MACHINERY_KEY, m.key) &&
+    (!Array.isArray(cmmsModules) || cmmsModules.includes(m.key)));
 }

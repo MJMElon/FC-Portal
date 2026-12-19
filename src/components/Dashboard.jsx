@@ -15,7 +15,7 @@ import Icon from './Icon.jsx';
    Setting -> Portal View & Function, the FC Portal column of the Machinery
    row — see lib/machinery.js. */
 import { machineryTiles } from '../lib/machinery.js';
-import { useWorkerCmmsAccess } from '../lib/workerCmmsAccess.js';
+import { useWorkerCmms } from '../lib/workerCmmsAccess.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
@@ -85,8 +85,8 @@ export default function Dashboard() {
   // Machinery page, which lists its modules (modules/machinery). The tile shows
   // only while that page has something on it: CMMS 2 gives this person Worker
   // CMMS, and System Setting leaves at least one module on for the FC Portal.
-  const workerCmms = useWorkerCmmsAccess(session);
-  const machineryModules = workerCmms && machineryTiles(company).length > 0
+  const workerCmms = useWorkerCmms(session);
+  const machineryModules = workerCmms.access && machineryTiles(company, workerCmms.modules).length > 0
     ? [{ to: '/machinery', icon: 'tool', fg: 'text-amber-600', tint: 'bg-amber-100', title: t('dash.machineryTitle') }]
     : [];
   // Maintenance no longer has a tile of its own here — Maintenance Status

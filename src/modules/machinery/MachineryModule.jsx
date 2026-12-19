@@ -5,7 +5,7 @@ import TopNav from '../../components/TopNav.jsx';
 import { ModuleGrid } from '../../components/Dashboard.jsx';
 import { machineryTiles, machineryUrl } from '../../lib/machinery.js';
 import { useState } from 'react';
-import { machineryHandover, useWorkerCmmsAccess } from '../../lib/workerCmmsAccess.js';
+import { machineryHandover, useWorkerCmms } from '../../lib/workerCmmsAccess.js';
 
 /* The Machinery page: the dashboard has ONE Machinery tile, and this is what
    it opens. The three modules (Diesel Usage Record, Machine Service &
@@ -16,8 +16,8 @@ import { machineryHandover, useWorkerCmmsAccess } from '../../lib/workerCmmsAcce
    module on. Nothing left means no page: back to the dashboard. */
 export function useMachineryModules() {
   const { session, company } = useAuth();
-  const access = useWorkerCmmsAccess(session);
-  return { access, modules: access ? machineryTiles(company) : [] };
+  const cmms = useWorkerCmms(session);
+  return { access: cmms.access, modules: cmms.access ? machineryTiles(company, cmms.modules) : [] };
 }
 
 export default function MachineryModule() {

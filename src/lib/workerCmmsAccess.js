@@ -14,6 +14,7 @@ const CHECK_URL = 'https://qcvbzzdbbqmnrljfnxjp.supabase.co/functions/v1/worker-
 const CMMS_ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFjdmJ6emRiYnFtbnJsamZueGpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1NDM0ODQsImV4cCI6MjA5NDExOTQ4NH0.PyNPxA_KR9LZ-QzYa5OuGTSYHTjvtG9Fm9ErxXtv-jM';
 const keyOf = (email) => `mjm.workerCmms.${String(email || '').toLowerCase()}`;
+const modsKeyOf = (email) => `mjm.workerCmmsModules.${String(email || '').toLowerCase()}`;
 
 function kept(email) {
   try {
@@ -24,13 +25,25 @@ function kept(email) {
   }
 }
 
-/** true / false: CMMS 2's last answer for this person; null: none yet. */
-export function useWorkerCmmsAccess(session) {
+function keptModules(email) {
+  try {
+    const v = JSON.parse(localStorage.getItem(modsKeyOf(email)) || 'null');
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/* CMMS 2's last answer for this person: { access, modules }.
+   access  true / false, null: none yet.
+   modules the keys CMMS 2's Worker CMMS setting opens for the Nursery
+           (null: not told, which vetoes nothing — see machineryTiles). */
+export function useWorkerCmms(session) {
   const email = session?.user?.email || '';
   const token = session?.access_token || '';
-  const [access, setAccess] = useState(() => kept(email));
+  const [state, setState] = useState(() => ({ access: kept(email), modules: keptModules(email) }));
   useEffect(() => {
-    setAccess(kept(email));
+    setState({ access: kept(email), modules: keptModules(email) });
     if (!email || !token) return undefined;
     let active = true;
     const ctl = new AbortController();
@@ -44,8 +57,12 @@ export function useWorkerCmmsAccess(session) {
       .then((r) => (r.ok ? r.json() : null))
       .then((r) => {
         if (!active || !r || typeof r.access !== 'boolean') return; // no answer: keep the last one
-        try { localStorage.setItem(keyOf(email), r.access ? '1' : '0'); } catch { /* private mode */ }
-        setAccess(r.access);
+        const modules = Array.isArray(r.modules) ? r.modules : null;
+        try {
+          localStorage.setItem(keyOf(email), r.access ? '1' : '0');
+          localStorage.setItem(modsKeyOf(email), JSON.stringify(modules));
+        } catch { /* private mode */ }
+        setState({ access: r.access, modules });
       })
       .catch(() => {})
       .finally(() => clearTimeout(timer));
@@ -54,9 +71,11 @@ export function useWorkerCmmsAccess(session) {
       clearTimeout(timer);
     };
   }, [email, token]);
-  return access;
+  return state;
 }
 
+/** true / false: CMMS 2's last answer for this person; null: none yet. */
+export const useWorkerCmmsAccess = (session) => useWorkerCmms(session).access;
 
 /* A Machinery tile pressed: open Worker CMMS SIGNED IN as this person, the way
    Mantap does. CMMS 2 checks this portal's sign-in again and hands back a
