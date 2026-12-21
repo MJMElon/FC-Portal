@@ -253,8 +253,20 @@ anybody counts anything. The crew has to be paid that month.
 
 So the gate is **signed OR sent**. `loadTransplantSends` reads
 `nops_transplant_sends` (the office ticks the jobs across on Worker Activity →
-Transplanting), and a plot with a live send reaches this board carrying
-`onlyJobs` — exactly what was sent, never the transplanting job.
+Transplanting → **+ Add plot**), and a plot with a live send reaches this
+board carrying `onlyJobs` — **exactly what was sent, whatever that is.**
+
+**THE OFFICE SENDS BY HAND AND ONLY BY HAND.** It shipped with a second door
+that read their batch report — a plot whose Tab 3 card was keyed and unsigned,
+listed by itself, offering these three at the card own figure — and they
+cancelled it in three words, *"直接取消入口A"*. They are right for a reason
+this board should know: **the bags are filled and lined BEFORE the
+transplant**, so a Tab 3 figure does not exist in the month the prep crew has
+to be paid. What it means here is that **`onlyJobs` must never be narrowed to
+the three**: the office picks the plot and ticks whichever of the FOUR were
+done, there being no card and no signature on the way, so the sent keys are
+the answer and the only answer. `mjm-ai-system/CLAUDE.md` has the rest, the
+"号码变了 / Follow it" warning that went with that door included.
 
 Six things in it, and four are rules this file already has:
 

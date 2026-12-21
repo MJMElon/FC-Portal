@@ -487,12 +487,12 @@ export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
       batch: p.batches.join(', '),
       /* WHICH JOBS THIS PLOT OFFERS. A signed plot offers all four, as it
          always has (null is no restriction). A plot here only because the
-         office sent something offers EXACTLY WHAT WAS SENT, whatever that is:
-         off a batch report card that is the three paid by the bag, the
-         transplanting job being what the drone count is for; on a plot the
-         office added by hand there is no card and no signature coming, so the
-         office may send any of the four and this offers those. Either way the
-         office has said what the work came to and this asks nothing. */
+         office sent something offers EXACTLY WHAT WAS SENT, whatever that is.
+         The office picks the plot and ticks the jobs by hand -- they cancelled
+         the door that read the batch report, *"直接取消入口A"*, because the bags
+         are filled before the transplant and so before any Tab 3 figure
+         exists -- so any of the four may be sent and this offers those. Either
+         way the office has said what the work came to and this asks nothing. */
       onlyJobs: p.signed || !p.sent ? null : Object.keys(p.sent),
     }))
     .sort((a, b) => String(b.last).localeCompare(String(a.last))

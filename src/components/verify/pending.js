@@ -141,12 +141,11 @@ export function missingJobs(plot, records, batches, onlyJobs, sent) {
   const want = (batches || []).map(batchKey).filter(Boolean);
   /* WHICH JOBS THIS PLOT OFFERS AT ALL. A plot that reached the board on the
      office SEND rather than on the Tab 3 signature offers exactly what was
-     sent -- off a card that is the three paid by the bag, the transplanting
-     job being what the drone count is for; on a plot the office added by hand
-     it is whichever of the four they ticked, there being no card and no
-     signature on the way. Absent -- every caller before the send existed, and
-     every signed plot -- is no restriction, so nothing that worked before
-     changes. */
+     sent: whichever of the four the office ticked, there being no card and no
+     signature on the way -- they send by hand and only by hand, having
+     cancelled the door that read the batch report. Absent -- every caller
+     before the send existed, and every signed plot -- is no restriction, so
+     nothing that worked before changes. */
   const only = Array.isArray(onlyJobs) && onlyJobs.length ? new Set(onlyJobs) : null;
 
   /* A SENT JOB WHOSE FIGURE HAS MOVED IS OWED AGAIN, FOR THE DIFFERENCE.
