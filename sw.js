@@ -32,7 +32,7 @@
    cannot hold a file that was never fetched. Field test found it exactly
    that way — sync pressed, airplane mode on, a tab that had not been opened
    online refused to draw. */
-const VER = 'fc-shell-mxwkxku5';
+const VER = 'fc-shell-mxwpmk2k';
 const PRECACHE = ["./","./index.html","./icon.svg","./assets/CullingModule-Cn9BGgI4.js","./assets/CullingTab-CITyaIQB.js","./assets/DoModule-Ccr9rVzF.js","./assets/EntryModal-DGuWEWEv.js","./assets/MachineryModule-D4EoW3B4.js","./assets/MaintenanceModule-B12g_Zty.js","./assets/PalmsBody-D0XsGn4-.js","./assets/PalmsModule-DFFcHZab.js","./assets/ScanModule-BROWeoJb.js","./assets/TrackMap-Dgihpmma.css","./assets/TrackMap-DmYOoNt5.js","./assets/TransplantSheet-QylmbSMB.js","./assets/VerificationBoard-D5bbDgyk.js","./assets/WorkerPortal-CdHVPNxh.js","./assets/WorkerTickModal-5YHmwljR.js","./assets/ago-Bxn_7WUD.js","./assets/app-CmoqTiyO.css","./assets/app-zydwiimc.js","./assets/apple-touch-icon-S6sv4MlH.png","./assets/b1-CSzJ9mIh.jpeg","./assets/b4-DxhMv_2i.jpeg","./assets/cullingData-BrI0gZDX.js","./assets/cullingOffline-0wnfB8A1.js","./assets/cullingSource-BBgyWay9.js","./assets/extraTasks-pkuxPpaf.js","./assets/html2canvas.esm-CBrSDip1.js","./assets/icon-192-qA6CMvfK.png","./assets/icon-512-DwyxxBVP.png","./assets/icon-B5EoKwz6.svg","./assets/index.es-B3twpPKr.js","./assets/purify.es-BwoZCkIS.js","./assets/siteBoundary-DZaxAGBX.js","./assets/store-2weUun5x.js","./assets/sync-CwUH72-O.js","./assets/tilePrefetch-b-TMYzGp.js","./assets/trackWatch-DOpL6rxw.js","./assets/u8-C1D4M1Bz.jpeg"];
 const HTML_WAIT_MS = 4000;
 
