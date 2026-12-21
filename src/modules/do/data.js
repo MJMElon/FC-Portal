@@ -415,7 +415,12 @@ export async function persistDO({ payload, photoBase64, al, sigDataUrl, staff })
       /* fall through to offline queue */
     }
   }
+  /* A queue that cannot hold the DO THROWS, and the save says so: the form
+     stays open with its signature, and Save is pressed again. Saying "saved
+     offline" over a DO that was never stored is how DO-2MAYA301 and the
+     16 Dec DO-GWVRZ106 were lost. */
   queueDO({ payload, photoBase64, sigDataUrl, staff });
+  if (typeof _lastAside !== 'undefined') await _lastAside;
   return { queued: true, payload, savedRow: null };
 }
 
@@ -437,23 +442,81 @@ export function readDOQueue() {
     return [];
   }
 }
+/* Answers whether the write LANDED. localStorage is five megabytes for the
+   whole app, and PALMS, the maintenance cache and the culling outbox share
+   it, so a DO carrying its photo and signature can be refused. It used to
+   swallow that, and the DO was gone while the screen said "saved offline". */
 function writeDOQueue(arr) {
   try {
     localStorage.setItem(DO_QUEUE_KEY, JSON.stringify(arr));
+    return true;
   } catch (e) {
-    /* ignore */
+    return false;
   }
 }
+export const DO_QUEUE_FULL = 'DO_QUEUE_FULL';
 // Queue a DO (with its photo as base64) for later sync. Returns the new length.
 // A press already on the queue is not queued twice -- the same press saved
 // again (a second tap, a retry) is the same DO.
+//
+// WHERE localStorage IS FULL the pictures go to IndexedDB (far larger, the
+// same reason src/lib/outbox.js lives there) and the DO itself stays here.
+// Where even the DO cannot be written it THROWS, so nobody is told a DO was
+// saved that exists nowhere.
 export function queueDO(entry) {
   const q = readDOQueue();
   const uid = entry && entry.payload && entry.payload.client_uid;
   if (uid && q.some((j) => j && j.payload && j.payload.client_uid === uid)) return q.length;
-  q.push({ ...entry, queuedAt: Date.now(), qid: uid || 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) });
-  writeDOQueue(q);
-  return q.length;
+  const job = { ...entry, queuedAt: Date.now(), qid: uid || 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+  if (writeDOQueue([...q, job])) return q.length + 1;
+  const hasImages = !!(entry && (entry.photoBase64 || entry.sigDataUrl));
+  const slim = { ...job, photoBase64: null, sigDataUrl: null, imagesAside: hasImages };
+  if (hasImages && writeDOQueue([...q, slim])) {
+    if (typeof _setAside === 'function') _setAside(job.qid, entry);
+    return q.length + 1;
+  }
+  const err = new Error('This phone storage is full, so the DO is NOT saved. Keep this screen open and press Save again when there is signal.');
+  err.code = DO_QUEUE_FULL;
+  throw err;
+}
+
+/* ── The pictures of a DO set aside in IndexedDB ───────────────────── */
+const DO_IMG_DB = 'mjm_do_images';
+function _imgTx(mode, fn) {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('no indexedDB'));
+    const open = indexedDB.open(DO_IMG_DB, 1);
+    open.onupgradeneeded = () => {
+      if (!open.result.objectStoreNames.contains('img')) open.result.createObjectStore('img');
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const t = open.result.transaction('img', mode);
+      const req = fn(t.objectStore('img'));
+      t.oncomplete = () => resolve(req ? req.result : undefined);
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error);
+    };
+  });
+}
+let _lastAside = Promise.resolve();
+/* The DO is already on the queue. A picture that cannot be set aside is
+   marked lost on it: the DO is still sent, which is the part that must not
+   be lost, and the flush sends it with no photo rather than waiting for one. */
+function _setAside(qid, entry) {
+  _lastAside = _imgTx('readwrite', (s) => s.put({ photoBase64: entry.photoBase64 || null, sigDataUrl: entry.sigDataUrl || null }, qid))
+    .catch(() => {
+      const q = readDOQueue();
+      q.forEach((j) => { if (_qidOf(j) === qid) { j.imagesAside = false; j.imagesLost = true; } });
+      writeDOQueue(q);
+    });
+  return _lastAside;
+}
+async function _takeAside(qid) {
+  try { return (await _imgTx('readonly', (s) => s.get(qid))) || null; } catch (e) { return null; }
+}
+function _dropAside(qid) {
+  _imgTx('readwrite', (s) => s.delete(qid)).catch(() => {});
 }
 
 /* What is waiting, for the screen: a DO stuck on a phone is a DO the office
@@ -562,17 +625,23 @@ async function _flushDOQueueOnce() {
           payload.do_number = await generateDONumber(alRow || { al_number: payload.al_number });
         }
       }
-      if (item.photoBase64) {
-        payload.image_url = await uploadDOPhoto(item.photoBase64, payload.al_number, payload.do_number);
+      let photo = item.photoBase64, sig = item.sigDataUrl;
+      if (item.imagesAside && typeof _takeAside === 'function') {
+        const aside = await _takeAside(qid);
+        if (aside) { photo = aside.photoBase64; sig = aside.sigDataUrl; }
       }
-      if (item.sigDataUrl) {
-        payload.signature_url = await uploadDOSignature(item.sigDataUrl, payload.al_number, payload.do_number);
+      if (photo) {
+        payload.image_url = await uploadDOPhoto(photo, payload.al_number, payload.do_number);
+      }
+      if (sig) {
+        payload.signature_url = await uploadDOSignature(sig, payload.al_number, payload.do_number);
       }
       let inserted;
       try { inserted = await insertDORow(payload); } catch (e) { _noteQueueFailure(qid, e); continue; }
       /* In the table now: off the queue BEFORE anything else can fail, so a
          reload or a blip from here on cannot send it a second time. */
       _dropFromQueue(qid);
+      if (item.imagesAside && typeof _dropAside === 'function') _dropAside(qid);
       if (inserted.row && inserted.row.do_number) payload.do_number = inserted.row.do_number;
       if (inserted.existed) { synced++; continue; }
       if (alRow) {
@@ -583,7 +652,7 @@ async function _flushDOQueueOnce() {
             .eq('id', alRow.id);
         } catch (_) { /* the DO is saved; the balance heals off the DO rows */ }
       }
-      await attachDOToOrder({ payload, al: alRow || { al_number: payload.al_number }, staff: item.staff, sigDataUrl: item.sigDataUrl, photoBase64: item.photoBase64 });
+      await attachDOToOrder({ payload, al: alRow || { al_number: payload.al_number }, staff: item.staff, sigDataUrl: sig, photoBase64: photo });
       synced++;
     } catch (e) {
       _noteQueueFailure(qid, e);

@@ -41,6 +41,7 @@ import {
   sealVerdict,
   barcodeKey,
   markSealsOnDO,
+  settleSealsOnDO,
   fetchSealsOnDO,
   resetUnsynced,
   resetScansOnServer,
@@ -377,12 +378,34 @@ export default function ScanModule() {
      another point has since reset is taken off here too. A read that fails
      changes nothing. */
   function markServerDOSeals(cardId, scanIds) {
-    fetchSealsOnDO(scanIds).then((codes) => {
-      if (!codes.length) return;
+    fetchSealsOnDO(scanIds).then(async (codes) => {
+      /* With no DO of this order waiting on the phone, the server is the
+         answer: a seal marked as on a DO that no DO carries is put back
+         (settleSealsOnDO). Every read must answer, or nothing moves. */
+      let settle = null;
+      const card = (consentsRef.current || []).find((x) => x.id === cardId);
+      if (doQueuedFor(cardId) === false && navigator.onLine && card && card.al_number) {
+        const [waiting, dos] = await Promise.all([
+          waitingScanCodes(scanIds),
+          loadDOsForAL(card.al_number).catch(() => null),
+        ]);
+        const ranges = Array.isArray(dos)
+          ? dos.flatMap((d) => {
+              let r = d && d.seal_ranges;
+              if (typeof r === 'string') { try { r = JSON.parse(r); } catch (_) { r = null; } }
+              return Array.isArray(r) ? r : [];
+            })
+          : null;
+        settle = { waiting, ranges };
+      }
+      if (!codes.length && !settle) return;
       setProgress((prev) => {
         const cur = prev[cardId] || defaultProgress();
-        const next = markSealsOnDO(cur, codes);
-        if ((next.doSeals || []).length === (cur.doSeals || []).length && Array.isArray(cur.doSeals)) return prev;
+        let next = codes.length ? markSealsOnDO(cur, codes) : cur;
+        if (settle) next = settleSealsOnDO(next, codes, settle.waiting, settle.ranges);
+        if (next === cur) return prev;
+        if ((next.doSeals || []).length === (cur.doSeals || []).length && Array.isArray(cur.doSeals)
+          && (next.doSeals || []).every((c, i) => c === cur.doSeals[i])) return prev;
         const map = { ...prev, [cardId]: next };
         saveProgress(map);
         return map;
@@ -924,7 +947,7 @@ export default function ScanModule() {
     setActiveId(null);
     setDoQueue(doQueueSummary());
     flash(queued ? t('do.savedOffline') : t('do.doSavedToast', { do: payload.do_number }), 'done');
-    const printJob = { payload, sigDataUrl, al, plots: doPlots, photoBase64 };
+    const printJob = { payload, sigDataUrl, al, plots: doPlots, photoBase64, queued: !!queued };
     // Same rule as the DO module: a queued (offline) save has no server row
     // yet to tick workers against, so it falls straight to the print prompt.
     if (!queued && savedRow) {
@@ -973,6 +996,10 @@ export default function ScanModule() {
     }
 
     lines.push('', `*Total Qty: ${p.total_qty || 0}*`);
+    /* A DO still waiting on this phone is not in the system yet, and the
+       number it carries is the form preview: the database may give it
+       another one when it arrives (DO-GWVRZ106, 16 Dec). Said, not hidden. */
+    if (pp.queued) lines.push('', '_Not yet sent to the system. The DO number may change when it syncs._');
     if (SHOW_SEALS_ON_DO && Array.isArray(p.seal_ranges) && p.seal_ranges.length) {
       lines.push(`Seal No: ${formatSealRanges(p.seal_ranges)}`, `Seal Qty: ${p.seal_qty || 0}`);
     }

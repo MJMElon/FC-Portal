@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { canBarcode, canDo, canMaintain } from '../lib/access.js';
@@ -10,6 +11,12 @@ import { useOnline } from '../hooks/useOnline.js';
 import { allowedNurseries, nurseryKey } from '../lib/access.js';
 import SyncButton from './SyncButton.jsx';
 import Icon from './Icon.jsx';
+/* Machinery is kept in CMMS 2 and only linked to from here: one tile opens the
+   Machinery page (modules/machinery). Which modules that page lists is System
+   Setting -> Portal View & Function, the FC Portal column of the Machinery
+   row — see lib/machinery.js. */
+import { machineryTiles } from '../lib/machinery.js';
+import { prepareMachinery, useWorkerCmms } from '../lib/workerCmmsAccess.js';
 
 /* One row of module tiles. A component of its own, declared at module scope
    rather than inside Dashboard — a component type recreated on every render
@@ -21,14 +28,18 @@ import Icon from './Icon.jsx';
    and smaller to fit it: a shrunk icon, a shrunk badge, and a title that
    wraps to two lines instead of forcing the tile wide. A single tile (the
    Culling Calculator on its own) simply sits in the first slot. */
-function ModuleGrid({ items }) {
+export function ModuleGrid({ items }) {
   const { t } = useLang();
   return (
     <div className="grid grid-cols-2 gap-2.5">
-      {items.map((m) => (
-        <Link
-          key={m.to}
-          to={m.to}
+      {items.map((m) => {
+        // A tile with `href` leaves this app (Machinery, kept in CMMS 2).
+        const Tile = m.href ? 'a' : Link;
+        const where = m.href ? { href: m.href, ...(m.onClick ? { onClick: m.onClick } : {}) } : { to: m.to };
+        return (
+        <Tile
+          key={m.href || m.to}
+          {...where}
           className="bg-white rounded-2xl border border-slate-200 shadow-[0_4px_16px_rgba(0,0,0,.06)] hover:shadow-[0_8px_32px_rgba(0,0,0,.12)] hover:-translate-y-0.5 hover:border-emerald-500 transition-all p-2.5 flex items-center gap-2 no-underline min-w-0"
         >
           <div className={`w-9 h-9 ${m.tint} rounded-lg flex items-center justify-center shrink-0 ${m.fg}`}>
@@ -40,18 +51,19 @@ function ModuleGrid({ items }) {
             </h3>
             <div className="flex items-center gap-1 mt-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-              <span className="text-[8.5px] font-black text-emerald-600 uppercase tracking-widest">{t('common.active')}</span>
+              <span className="text-[8.5px] font-black text-emerald-600 uppercase tracking-widest">{m.busy ? t('common.loading') : t('common.active')}</span>
             </div>
           </div>
-        </Link>
-      ))}
+        </Tile>
+        );
+      })}
     </div>
   );
 }
 
 export default function Dashboard() {
-  const { staffName, permissions } = useAuth();
-  const { t } = useLang();
+  const { session, staffName, permissions, company } = useAuth();
+  const { t, lang } = useLang();
   const online = useOnline();
   const maintNurseries = allowedNurseries(permissions, 'maintenance');
   const maintKeys = maintNurseries === null ? null : new Set((maintNurseries || []).map(nurseryKey));
@@ -70,6 +82,18 @@ export default function Dashboard() {
       ? [{ to: '/do', icon: 'clipboard', fg: 'text-emerald-600', tint: 'bg-emerald-100', title: t('dash.doTitle') }]
       : []),
   ];
+  // Machinery is another system's screens (CMMS 2): ONE tile here, opening the
+  // Machinery page, which lists its modules (modules/machinery). The tile shows
+  // only while that page has something on it: CMMS 2 gives this person Worker
+  // CMMS, and System Setting leaves at least one module on for the FC Portal.
+  const workerCmms = useWorkerCmms(session);
+  const machineryModules = workerCmms.access && machineryTiles(company, workerCmms.modules).length > 0
+    ? [{ to: '/machinery', icon: 'tool', fg: 'text-amber-600', tint: 'bg-amber-100', title: t('dash.machineryTitle') }]
+    : [];
+  // The one-time sign-in to CMMS 2 is asked for while the dashboard shows, so a
+  // Machinery tile opens at once when it is tapped (lib/workerCmmsAccess.js).
+  const machineryOn = machineryModules.length > 0;
+  useEffect(() => { if (machineryOn) prepareMachinery(session, lang); }, [machineryOn, session, lang]);
   // Maintenance no longer has a tile of its own here — Maintenance Status
   // already answers "how much is done" and opening the module from a
   // second button beside it was two tiles for one question. MaintenanceBoard
@@ -100,6 +124,13 @@ export default function Dashboard() {
         {canMaintain(permissions, 'view') && <MaintenanceBoard />}
         {/* 2nd cull, under Maintenance Status: the FC's own list for this month. */}
         {canMaintain(permissions, 'view') && <SecondCullCard allowed={maintKeys} online={online} />}
+
+        {/* Machinery: one tile, opening the page with its three modules. */}
+        {machineryModules.length > 0 && (
+          <div className="mt-4" data-testid="machinery-section">
+            <ModuleGrid items={machineryModules} />
+          </div>
+        )}
       </div>
     </div>
   );

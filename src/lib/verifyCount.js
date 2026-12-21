@@ -112,14 +112,31 @@ export async function loadPendingTransplants(permissions) {
    office repository); a database without that table raises NOTHING, because
    a card whose Verify can never be saved is a card that never goes away.
    Fails soft to an empty list, like the two above. */
+/* PAGED: the database answers at most 1,000 rows a request with no error, so
+   one read lost the newest check-ins once there were more than that (Dec 2026)
+   and a completed night came up here as missed. Ordered by id so a page
+   boundary is stable. Same fix as watchman_report.js in the office repository. */
+async function readAllLogs() {
+  const out = [];
+  for (let page = 0; page < 50; page++) {
+    const r = await supabase.from('mata_malam_logs')
+      .select('location, point, shift_date, slot, status, worker_name, reason')
+      .gte('shift_date', MM_VERIFY_FROM)
+      .order('id', { ascending: true }).range(page * 1000, page * 1000 + 999);
+    if (r.error) return r;
+    const rows = r.data || [];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return { data: out, error: null };
+}
+
 export async function loadPendingNights(permissions) {
   if (!canMaintain(permissions, 'view')) return [];
   try {
     const [s, l, c] = await Promise.all([
       supabase.from('mata_malam_settings').select('settings').eq('id', 1).maybeSingle(),
-      supabase.from('mata_malam_logs')
-        .select('location, point, shift_date, slot, status, worker_name, reason')
-        .gte('shift_date', MM_VERIFY_FROM).limit(20000),
+      readAllLogs(),
       supabase.from('mata_malam_night_checks').select('location, shift_date')
         .gte('shift_date', MM_VERIFY_FROM).limit(20000),
     ]);
