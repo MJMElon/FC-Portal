@@ -70,6 +70,8 @@ function phone(name, card, sent) {
     seenRef: { current: new Set() }, progressRef: { current: {} },
     pointRef: { current: point },
     issuedOfRef: { current: () => 0 },
+    gdaRef: { current: {} },
+    gdaRoom: (gs) => (gs || []).reduce((n, g) => n + (Number(g.total_qty) || 0), 0),
     flash: (text, kind) => said.push({ text, kind }),
     t: (k, v) => k + (v ? ' ' + JSON.stringify(v) : ''),
     beepDuplicate() {}, beepAlarm() {}, beepSuccess() {}, beepComplete() {}, vibrate() {}, setLastInfo() {},

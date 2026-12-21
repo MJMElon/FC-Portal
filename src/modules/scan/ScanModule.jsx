@@ -7,6 +7,8 @@ import { cacheGet, cacheSet } from '../../lib/cache.js';
 import { printDO } from '../../lib/pdf.js';
 import { compressSeals, formatSealRanges, sealDigits, rangeQty, rangeHolding, SHOW_SEALS_ON_DO } from '../../lib/sealRanges.js';
 import EntryModal from '../do/EntryModal.jsx';
+import GdaModal from './GdaModal.jsx';
+import { loadOpenGDAs, gdaRoom } from './gda.js';
 import { loadALByNumber, loadDropdownData, loadBatchData, loadDOWorkers, persistDO, flushDOQueue, loadDOsForAL, loadConsentsForAL, loadIssuedQtyByALs, issuedQtyByAL, readDOQueue, doQueueSummary } from '../do/data.js';
 import { useWorkerTick } from '../do/useWorkerTick.js';
 import WorkerTickModal from '../do/WorkerTickModal.jsx';
@@ -92,6 +94,12 @@ export default function ScanModule() {
      them as gone once the save (or the queue) has taken it. */
   const doSealsRef = useRef(null);
   const issuedOfRef = useRef(() => 0);
+  /* Open Goods Delivery Acknowledgments, by AL (see gda.js). An order with
+     one stays on the list and may take that many more seals. */
+  const [gdaByAL, setGdaByAL] = useState(() => cacheGet('scan_open_gdas')?.value || {});
+  const gdaRef = useRef(gdaByAL);
+  gdaRef.current = gdaByAL;
+  const [gdaEntry, setGdaEntry] = useState(null);
 
   // Issue DO popup state (opens the DO entry form in-place, no navigation).
   const [doEntry, setDoEntry] = useState(null); // { al, suggestQty, scannedQty, consentId }
@@ -165,6 +173,7 @@ export default function ScanModule() {
      deleted in the database (or reset at another place) leaves the front
      page without anybody having to open each order. */
   const sync = useCallback(async () => {
+    loadOpenGDAs().then(setGdaByAL, () => {});
     setSyncing(true);
     try {
       await flushDOQueue().catch(() => {});
@@ -593,7 +602,7 @@ export default function ScanModule() {
          this phone cannot take a 10th, though it has scanned none. The
          database asks the same question as the row arrives, which is what
          settles two phones taking the last seal in the same second. */
-      if (orderRoomLeft(progressRef.current[a.id], a.qty, issuedOfRef.current(a)) <= 0) {
+      if (orderRoomLeft(progressRef.current[a.id], a.qty + gdaRoom(gdaRef.current[a.al_number]), issuedOfRef.current(a)) <= 0) {
         const vars = { code, q: numText(a.qty) };
         beepAlarm();
         vibrate([120, 60, 120, 60, 200]);
@@ -790,6 +799,37 @@ export default function ScanModule() {
       return map;
     });
     if (String(activeRef.current?.id) === String(consentId)) seenRef.current.delete(code);
+  }
+
+  /* SIGN A GDA off this card: this phone own seals not yet on a DO go on
+     it, exactly as they would on a DO. */
+  function openGDA(consent) {
+    const g = (gdaRef.current[consent.al_number] || [])[0];
+    if (!g) return;
+    const codes = sealsMineForDO(progressRef.current[consent.id] || defaultProgress(), pointRef.current.id);
+    const seals = codes.filter((c) => sealDigits(c) != null);
+    setGdaEntry({ gda: g, consentId: consent.id, memberIds: consent.memberIds || [consent.id], customer: consent.customer, codes, ranges: seals.length ? compressSeals(seals) : [] });
+  }
+  function onGdaSigned(row, codes) {
+    const e = gdaEntry;
+    setGdaEntry(null);
+    if (!e) return;
+    setGdaByAL((prev) => {
+      const list = (prev[e.gda.al_number] || []).filter((x) => x.gda_number !== e.gda.gda_number);
+      const next = { ...prev };
+      if (list.length) next[e.gda.al_number] = list; else delete next[e.gda.al_number];
+      return next;
+    });
+    if (codes.length) {
+      commitScans(e.memberIds, codes).then(() => flushScanRecords().catch(() => {})).catch(() => {});
+      setProgress((prev) => {
+        const map = { ...prev, [e.consentId]: markSealsOnDO(prev[e.consentId] || defaultProgress(), codes) };
+        saveProgress(map);
+        return map;
+      });
+    }
+    setActiveId(null);
+    flash(t('gda.saved', { no: e.gda.gda_number }), 'done');
   }
 
   async function openIssueDO(consent) {
@@ -1042,9 +1082,23 @@ export default function ScanModule() {
           onScan={recordScan}
           onBack={() => setActiveId(null)}
           onIssueDO={() => openIssueDO(active)}
+          gdas={gdaByAL[active.al_number] || []}
+          onIssueGDA={() => openGDA(active)}
         />
       ) : (
-        <ConsentList consents={consents} todayALs={todayALs} loaded={serverConsents !== null} syncing={syncing} onSync={sync} onOpen={setActiveId} />
+        <ConsentList consents={consents} gdaByAL={gdaByAL} todayALs={todayALs} loaded={serverConsents !== null} syncing={syncing} onSync={sync} onOpen={setActiveId} />
+      )}
+
+      {gdaEntry && (
+        <GdaModal
+          gda={gdaEntry.gda}
+          customer={gdaEntry.customer}
+          sealCodes={gdaEntry.codes}
+          sealRanges={gdaEntry.ranges}
+          staff={staffName}
+          onDone={onGdaSigned}
+          onClose={() => setGdaEntry(null)}
+        />
       )}
 
       {doEntry && (
@@ -1121,12 +1175,15 @@ export default function ScanModule() {
 }
 
 // ── Consent list view ──────────────────────────────────────────
-function ConsentList({ consents, todayALs = {}, loaded, syncing, onSync, onOpen }) {
+function ConsentList({ consents, gdaByAL = {}, todayALs = {}, loaded, syncing, onSync, onOpen }) {
   const { t } = useLang();
   const [query, setQuery] = useState('');
   const order = { over: 0, progress: 1, pending: 2, done: 3 };
   const bookedToday = (c) => c.al_number && c.al_number in todayALs;
-  const pending = consents.filter((c) => !c.doIssued || (c.issuedQty || 0) < c.qty);
+  /* A card whose AL carries an open GDA stays on the list though its DOs
+     are all out: the shortage is still owed. */
+  const hasGDA = (c) => !!(c.al_number && (gdaByAL[c.al_number] || []).length);
+  const pending = consents.filter((c) => !c.doIssued || (c.issuedQty || 0) < c.qty || hasGDA(c));
   const sorted = pending.slice().sort((a, b) => {
     const ta = bookedToday(a) ? 0 : 1;
     const tb = bookedToday(b) ? 0 : 1;
@@ -1198,6 +1255,11 @@ function ConsentList({ consents, todayALs = {}, loaded, syncing, onSync, onOpen 
                       </span>
                     )}
                     <div className="font-semibold text-base break-words">{c.customer}</div>
+                    {hasGDA(c) && (
+                      <span data-gda-badge className="inline-block bg-teal-500 text-[#0a0f14] text-[9px] font-black rounded px-1.5 py-0.5 uppercase tracking-wider mt-1">
+                        {t('gda.pending', { no: gdaByAL[c.al_number][0].gda_number, q: numText(gdaRoom(gdaByAL[c.al_number])) })}
+                      </span>
+                    )}
                   </div>
                   <span className="bg-emerald-500 text-[#0a0f14] text-[11px] font-bold rounded-md px-3 py-1 uppercase shrink-0">{t('scan.start')}</span>
                 </div>
@@ -1234,7 +1296,7 @@ function ConsentList({ consents, todayALs = {}, loaded, syncing, onSync, onOpen 
 }
 
 // ── Scanner view ──────────────────────────────────────
-function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs, point, pointCounts = [], queue = { open: 0, sending: 0 }, syncing = false, onSync, onReset, onRenamePoint, onScan, onBack, onIssueDO }) {
+function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs, point, pointCounts = [], queue = { open: 0, sending: 0 }, syncing = false, onSync, onReset, onRenamePoint, onScan, onBack, onIssueDO, gdas = [], onIssueGDA }) {
   const { t } = useLang();
   const [scanning, setScanning] = useState(false);
   const [statusKey, setStatusKey] = useState('ready');
@@ -1315,7 +1377,9 @@ function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs,
   // remaining" from Math.max(1, ...) that let scanning carry on past a
   // fully collected order. fullyCollected below is what actually turns the
   // scan controls off.
-  const sessionQty = Math.max(0, consent.qty - issuedQty);
+  /* An open GDA on the order is that many more to scan (see gda.js). */
+  const gdaQty = gdaRoom(gdas);
+  const sessionQty = Math.max(0, consent.qty - issuedQty) + gdaQty;
   const fullyCollected = sessionQty === 0;
   // When issuedQty > consent.unique the DO was issued before any scanning (e.g. via
   // the AI system). In that case every scan in this module counts toward the current
@@ -1954,7 +2018,7 @@ function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs,
       )}
 
       <button
-        disabled={issuing || fullyCollected || myToIssue === 0}
+        disabled={issuing || fullyCollected || myToIssue === 0 || (gdaQty > 0 && consent.qty - issuedQty <= 0)}
         title={myToIssue === 0 ? t('scan.scanBeforeDO') : undefined}
         onClick={async () => {
           await stopCamera();
@@ -1965,6 +2029,20 @@ function Scanner({ consent, lastInfo, issuing, activeDOs, issuedQty, sealAllocs,
         <Icon name="clipboard" className="w-5 h-5" /> {issuing ? t('do.saving') : t('scan.issueDO')}
         {!issuing && myToIssue > 0 && <span>{t('scan.issueMine', { n: numText(myToIssue) })}</span>}
       </button>
+
+      {gdas.length > 0 && (
+        <button
+          data-gda-issue
+          disabled={issuing}
+          onClick={async () => {
+            await stopCamera();
+            onIssueGDA();
+          }}
+          className="w-full bg-teal-700 hover:bg-teal-600 disabled:opacity-60 text-white font-mono font-bold text-sm uppercase tracking-wider rounded-xl py-3.5 mb-3 flex items-center justify-center gap-2"
+        >
+          <Icon name="pen" className="w-5 h-5" /> {t('gda.issue')} · {gdas[0].gda_number} ({numText(gdas[0].total_qty)})
+        </button>
+      )}
 
       {activeDOs.length > 0 && (
         <div className="bg-[#0f1620] border border-[#1f2a38] rounded-2xl p-4 mb-3">
