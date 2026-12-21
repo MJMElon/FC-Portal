@@ -134,15 +134,44 @@ export function doIsMine(d, plotMap, allowed) {
 const batchKey = (v) => String(v == null ? '' : v).replace(/[^a-z0-9]/gi, '').toUpperCase();
 const batchList = (v) => String(v == null ? '' : v).split(',').map(batchKey).filter(Boolean);
 
-export function missingJobs(plot, records, batches) {
+export function missingJobs(plot, records, batches, onlyJobs, sent) {
   const mine = (records || []).filter((r) => r && r.plot_name === plot);
   /* The batches the ledger says have arrived. Not given any -- every
      caller before this rule existed -- the question is the old one. */
   const want = (batches || []).map(batchKey).filter(Boolean);
+  /* WHICH JOBS THIS PLOT OFFERS AT ALL. A plot that reached the board on the
+     office SEND rather than on the Tab 3 signature offers exactly what was
+     sent: the three paid by the bag, never the transplanting job, which is
+     what the drone count is for and which the office has not ticked. Absent
+     -- every caller before the send existed, and every signed plot -- is no
+     restriction, so nothing that worked before changes. */
+  const only = Array.isArray(onlyJobs) && onlyJobs.length ? new Set(onlyJobs) : null;
 
-  return TRANSPLANT_JOBS.filter((j) => {
+  /* A SENT JOB WHOSE FIGURE HAS MOVED IS OWED AGAIN, FOR THE DIFFERENCE.
+     The office sends a bag quantity across and the conductor records a crew
+     against it; if the admin then corrects the Tab 3 card, the office follows
+     it and the SENT total changes while the recorded one does not. The gap is
+     work nobody has been credited with -- or has been credited with twice --
+     so the job comes back asking for exactly that gap.
+
+     It is the same rule either way round, which is what makes it safe: the
+     office writes the correction itself on the two jobs that divide equally,
+     and after that write the two totals agree and the job is not owed. On
+     polybag filling it writes nothing, because the split is the conductor
+     own to key -- the office: *"平除的就除，手填的送回给FC 填 他自己决定扣
+     谁"* -- so the gap stands and the job comes back to him. */
+  const sentGap = (key) => {
+    if (!sent || sent[key] == null) return false;
+    const recs = mine.filter((r) => r.work_type === key);
+    if (!recs.length) return false;     // never recorded: the rules below answer
+    const had = recs.reduce((n, r) => n + Number(r.source_qty || 0), 0);
+    return Number(sent[key]) !== had;
+  };
+
+  return TRANSPLANT_JOBS.filter((j) => only ? only.has(j.key) : true).filter((j) => {
     const recs = mine.filter((r) => r.work_type === j.key);
     if (!recs.length) return true;      // never recorded at all
+    if (sentGap(j.key)) return true;    // the office figure moved
     if (!want.length) return false;     // nothing to match it against
 
     /* A RECORD WITH NO BATCH ON IT COVERS EVERYTHING, which keeps the old
@@ -219,14 +248,34 @@ export function owedForJob(row, records, jobKey) {
      and the figure for it is the plot's own total. */
   const fresh = !mine.length;
   const batches = owed.length ? owed : (fresh ? (row.batches || []) : []);
-  return { batches, qty: owedQty(row, batches), fresh };
+  /* A SENT JOB IS PAID ON THE OFFICE OWN FIGURE, not on the ledger.
+     The office ticked a polybag quantity across and that number is what the
+     crew is paid for -- it is the bags they filled, which is not the same
+     question as how many seedlings the ledger says arrived, and on a plot
+     that took none it is the only figure there is. Asked here rather than in
+     the sheet so the card, the form and the saved record cannot quote three
+     different numbers. */
+  const sent = row && row.sent && row.sent[jobKey] != null ? Number(row.sent[jobKey]) : null;
+  /* AND A JOB ALREADY RECORDED AGAINST A SEND IS OWED ONLY THE DIFFERENCE.
+     The crew that did the 9,345 has been paid for it; what is outstanding
+     when the admin corrects the card to 9,145 is -200, and handing the form
+     the whole figure would pay the lot a second time. */
+  let qty = sent;
+  if (sent != null) {
+    const had = (records || [])
+      .filter((r) => r && r.plot_name === row.plot && r.work_type === jobKey)
+      .reduce((n, r) => n + Number(r.source_qty || 0), 0);
+    if (had) qty = sent - had;
+  }
+  return { batches, qty: sent == null ? owedQty(row, batches) : qty, fresh, sent: sent != null };
 }
 
 export function plotsOwingJobs(rows, records) {
   return (rows || [])
     .map((r) => {
       const owed = owedBatches(r.plot, records, r.batches);
-      return { ...r, missing: missingJobs(r.plot, records, r.batches), owed, owedQty: owedQty(r, owed) };
+      return { ...r, missing: missingJobs(r.plot, records, r.batches, r.onlyJobs, r.sent),
+               owed, owedQty: owedQty(r, owed) };
     })
     .filter((r) => r.missing.length > 0);
 }

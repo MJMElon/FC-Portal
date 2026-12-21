@@ -308,6 +308,75 @@ export function transplantRowSigned(r, sig) {
   return sig.stage.has(b) || sig.rows.has(b + '::' + plotKey(r.plot_name));
 }
 
+/* ── THE THREE JOBS THE OFFICE CAN SEND AHEAD OF THE VERIFY ────────────
+   A transplant reaches this portal once its Tab 3 line is signed, which is
+   the rule above and is right for the TRANSPLANTING job: the drone count is
+   what that signature is about.
+
+   It is wrong for the other three. Blanket spray, lining and polybag filling
+   are paid BY THE BAG -- the office own rate table says so -- and the bags
+   are filled and lined before anybody counts anything. The crew has done the
+   work and has to be paid this month, whether or not the checker has got to
+   the drone count. So the office ticks those three across on their own, and
+   `nops_transplant_sends` is the record of it:
+
+     "一旦admin填进去了图一 (图二假设我还没填) 图三这里要show admin填了我还没
+      填的plot ... 如果是我填了的照常直接flow过去FC portal"
+
+   A SEND IS NOT A SIGNATURE, and the two must not be folded together: a sent
+   plot offers the jobs that were sent and nothing else, where a signed one
+   offers all four as it always has.
+
+   Answers an EMPTY map when the table cannot be read -- not null, and never a
+   throw. The fail-open everywhere else in this file means "do not take
+   something away"; here the new thing is what is being added, so failing open
+   is adding nothing and the board behaves exactly as it did before this
+   existed. A database that has not had RUN_ME_transplant_sends.sql run is
+   that case and is not a fault. */
+export const TRANSPLANT_SENDS_TABLE = 'nops_transplant_sends';
+
+export async function loadTransplantSends(plotNames) {
+  const allowed = new Set((plotNames || []).map(plotKey));
+  try {
+    const res = await fetchAllRows(() => supabase
+      .from(TRANSPLANT_SENDS_TABLE)
+      .select('plot_name, nursery_name, batch_name, work_type, qty, schedule_month')
+      .is('removed_at', null)
+      .order('id', { ascending: true }));
+    if (res.error) return {};
+    return transplantSendsBy(res.data, allowed.size ? allowed : null);
+  } catch (e) {
+    return {};
+  }
+}
+
+/* The rows as the board reads them: plotKey -> { jobs, qty, batch, nursery }.
+   Pure, so the test drives the real rule.
+
+   A JOB IS THE SUM OF ITS LIVE ROWS, because a correction is a row of its own
+   carrying a negative: 1,000 sent in November and -200 corrected in December
+   is a plot standing at 800. Summing is also what makes a correction visible
+   to this board at all -- it is one more row, not an edit of a paid one. */
+export function transplantSendsBy(rows, allowed) {
+  const by = {};
+  (rows || []).forEach((r) => {
+    const k = plotKey(r.plot_name);
+    if (!k || (allowed && !allowed.has(k))) return;
+    const job = String(r.work_type || '').trim();
+    if (!job) return;
+    const cur = by[k] || (by[k] = { plot: String(r.plot_name || '').trim(), qty: {}, months: {},
+                                    batch: '', nursery: '' });
+    cur.qty[job] = (cur.qty[job] || 0) + Number(r.qty || 0);
+    /* The month a job was LAST sent under, which is what the sheet needs to
+       say "already paid, this is a correction" rather than only a figure. */
+    const m = String(r.schedule_month || '').trim();
+    if (m) cur.months[job] = m;
+    if (!cur.batch && r.batch_name) cur.batch = String(r.batch_name).trim();
+    if (!cur.nursery && r.nursery_name) cur.nursery = String(r.nursery_name).trim();
+  });
+  return by;
+}
+
 export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
   /* No `from` given is the office's own rule (loadFlowRule); a caller that
      names a date gets exactly that date, as before. */
@@ -342,11 +411,19 @@ export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
   /* Only what the office has VERIFIED on Tab 3 flows in; see
      loadTransplantSignoffs. An unread sign-off list gates nothing. */
   const sig = await loadTransplantSignoffs();
+  /* ...OR what the office has SENT ahead of it, which is the three jobs paid
+     by the bag. See loadTransplantSends. */
+  const sends = await loadTransplantSends(plotNames);
 
   const byPlot = new Map();
   (res.data || []).forEach((r) => {
-    if (!transplantRowSigned(r, sig)) return;
     const k = plotKey(r.plot_name);
+    const sent = sends[k] || null;
+    /* A SEND LETS THE PLOT THROUGH, AND IT LETS NOTHING ELSE THROUGH.
+       The row still has to be one of this conductor plots, still has to be
+       dated inside the window, and still has to carry a quantity. What the
+       send replaces is the SIGNATURE and nothing more. */
+    if (!transplantRowSigned(r, sig) && !sent) return;
     const unplaced = !!known && !allowed.has(k) && !known.has(k);
     if (!allowed.has(k) && !unplaced) return;
     const when = logDate(r);
@@ -356,7 +433,13 @@ export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
     if (!qty) return;
     const cur = byPlot.get(k)
       || { plot: String(r.plot_name || '').trim(), batches: [], qty: 0, last: '',
-           unplaced, byBatch: {} };
+           unplaced, byBatch: {}, signed: false, sent: null, sentMonths: null };
+    /* WHETHER THE PLOT GOT HERE BY SIGNATURE OR BY SEND, and it is asked of
+       every row because a plot can have one batch signed and the next not.
+       Any signed row makes the plot a signed one, which offers all four jobs
+       exactly as it always has. */
+    if (transplantRowSigned(r, sig)) cur.signed = true;
+    if (sent) { cur.sent = sent.qty; cur.sentMonths = sent.months; }
     cur.qty += qty;
     const b = String(r.batch_name || '').trim();
     if (b && !cur.batches.includes(b)) cur.batches.push(b);
@@ -375,11 +458,40 @@ export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
     byPlot.set(k, cur);
   });
 
+  /* A PLOT WITH A SEND AND NO LEDGER ROW IS STILL A PLOT SOMEBODY WORKED.
+     The loop above is over the ledger, so a plot whose bags were filled and
+     lined and that never took a seedling -- the case this whole change
+     started from -- would be on no board at all, which is the one shape this
+     board exists to stop. The office sent it, so the office has said both
+     that the work happened and what it came to. */
+  Object.keys(sends).forEach((k) => {
+    if (byPlot.has(k)) return;
+    /* Scoped exactly as a ledger row is: this conductor plots, plus a plot on
+       NO nursery list at all, which is nobody plot and must not vanish. */
+    const unplaced = !!known && !allowed.has(k) && !known.has(k);
+    if (!allowed.has(k) && !unplaced) return;
+    const s = sends[k];
+    byPlot.set(k, {
+      plot: s.plot, batches: s.batch ? s.batch.split(',').map((x) => x.trim()).filter(Boolean) : [],
+      qty: 0, last: '', unplaced: !allowed.has(k), byBatch: {},
+      signed: false, sent: s.qty, sentMonths: s.months, noLedger: true,
+    });
+  });
+
   /* Newest first. The plot somebody is standing in front of is the one
      transplanted most recently, and the older ones below it are the ones
      still waiting for a job — which is the order this list is read in. */
   return [...byPlot.values()]
-    .map((p) => ({ ...p, batch: p.batches.join(', ') }))
+    .map((p) => ({
+      ...p,
+      batch: p.batches.join(', '),
+      /* WHICH JOBS THIS PLOT OFFERS. A signed plot offers all four, as it
+         always has (null is no restriction). A plot here only because the
+         office sent something offers exactly what was sent -- never the
+         transplanting job, which is what the drone count is for and which
+         the office deliberately did not tick. */
+      onlyJobs: p.signed || !p.sent ? null : Object.keys(p.sent),
+    }))
     .sort((a, b) => String(b.last).localeCompare(String(a.last))
                  || a.plot.localeCompare(b.plot, undefined, { numeric: true }));
 }

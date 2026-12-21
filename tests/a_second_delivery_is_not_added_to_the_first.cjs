@@ -66,7 +66,10 @@ const bare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, 
 let LEDGER = [];
 const dctx = {
   console, Date, JSON, Math, Object, Set, Array, String, Number, Boolean,
-  supabase: null, fetchAllRows: async () => ({ data: LEDGER, error: null }),
+  supabase: { from: (t) => ({ __t: t, select: function(){return this;}, is: function(){return this;}, order: function(){return this;} }) },
+  /* The sends table answers nothing here: this file is about the second
+     delivery rule, and the office send gate has a file of its own. */
+  fetchAllRows: async (fn) => { try { if (fn && fn().__t === 'nops_transplant_sends') return { data: [], error: null }; } catch (e) {} return { data: LEDGER, error: null }; },
 };
 vm.createContext(dctx);
 vm.runInContext([
@@ -80,6 +83,11 @@ vm.runInContext([
   /* The office flow-date rule (Settings), lifted; its read is stubbed. */
   (DATA.indexOf('const TF_FROM_DAY') >= 0 ? DATA.slice(DATA.indexOf('const TF_FROM_DAY'), DATA.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
   'async function loadFlowRule() { if (globalThis.__rule) return globalThis.__rule; const d = new Date().toLocaleDateString("en-CA"); const [y, m] = d.slice(0, 7).split("-").map(Number); const nx = (m === 12 ? y + 1 : y) + "-" + String(m === 12 ? 1 : m + 1).padStart(2, "0"); const wide = { from: "2026-08-25", to: "2999-12-31" }; return { fromDay: 26, toDay: 25, months: { [d.slice(0, 7)]: wide, [nx]: wide } }; }',
+  /* The office can SEND the three bag jobs ahead of the verify, so the
+     reader asks for them too. Lifted rather than restated. */
+  grab(DATA, 'export async function ', 'loadTransplantSends')
+    || 'async function loadTransplantSends(){return {};}',
+  grab(DATA, 'export function ', 'transplantSendsBy') || '',
   grab(DATA, 'export async function ', 'loadTransplantingSince'),
   ';globalThis.__load = loadTransplantingSince;',
 ].join('\n'), dctx);
@@ -180,7 +188,13 @@ const SEPT = JOBS.map((j) => rec('B11', j.key, '269', 3168, '2026-09-29', 'Sep 2
       'two deliveries cannot share one month on one job — the unique key is (plot, job, month)');
 
   console.log('\n-- 6 - THE COUNTS AND THE TICKS FOLLOW THE SAME RULE --');
-  yes(/TRANSPLANT_JOBS\.length - missingJobs\(r\.plot, records, r\.batches\)\.length/.test(S),
+  /* ASKED AS THE RULE AND NOT AS THE SPELLING. This was pinned to the exact
+     text of one line, and the day a plot could carry fewer than four jobs
+     (the office sending three ahead of the verify) that line grew a second
+     argument and a jobsOf() denominator -- so a check about COUNTING WHAT IS
+     OWED went red over a change it was never about. What it is protecting is
+     that doneOf is built from missingJobs rather than from "has any record". */
+  yes(/const doneOf = \(r\) =>[\s\S]{0,120}missingJobs\(r\.plot, records, r\.batches/.test(S),
       'the plot list counts what is OWED, not what has any record at all');
   yes(/owes \? t\('tp\.todo'\)/.test(S),
       'a job owed again wears TO DO, not the green tick it had for the old batch');

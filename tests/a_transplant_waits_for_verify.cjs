@@ -42,7 +42,7 @@ const parts = {
 is(Object.keys(parts).filter((k) => !parts[k]), [], 'the gate is in the shipped reader');
 
 /* Every read goes through fetchAllRows; the stub answers by what is asked. */
-let LEDGER = [], STAGES = [], ROWV = [], REFUSE = false;
+let LEDGER = [], STAGES = [], ROWV = [], SENDS = [], REFUSE = false;
 const chain = (table) => {
   const q = { table, filters: [] };
   const w = new Proxy({}, { get: (_, k) => (k === '__q' ? q : (...a) => { q.filters.push([k, ...a]); return w; }) });
@@ -54,6 +54,7 @@ const ctx = {
   fetchAllRows: async (fn) => {
     const q = fn().__q;
     if (q.table === 'operation_batch_verifications') return REFUSE ? { data: null, error: { message: 'refused' } } : { data: STAGES, error: null };
+    if (q.table === 'nops_transplant_sends') return { data: SENDS, error: null };
     const rv = q.filters.some((f) => f[0] === 'eq' && f[2] === 'Row_Verification');
     return { data: rv ? ROWV : LEDGER, error: null };
   },
@@ -69,6 +70,13 @@ vm.runInContext([
   /* The office flow-date rule (Settings), lifted; its read is stubbed. */
   (SRC.indexOf('const TF_FROM_DAY') >= 0 ? SRC.slice(SRC.indexOf('const TF_FROM_DAY'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
   'async function loadFlowRule() { if (globalThis.__rule) return globalThis.__rule; const d = new Date().toLocaleDateString("en-CA"); const [y, m] = d.slice(0, 7).split("-").map(Number); const nx = (m === 12 ? y + 1 : y) + "-" + String(m === 12 ? 1 : m + 1).padStart(2, "0"); const wide = { from: "2026-08-25", to: "2999-12-31" }; return { fromDay: 26, toDay: 25, months: { [d.slice(0, 7)]: wide, [nx]: wide } }; }',
+  /* THE OFFICE CAN SEND THE THREE BAG JOBS AHEAD OF THE VERIFY, so the
+     reader asks for them too. Lifted rather than stubbed: the gate is now
+     "signed OR sent", and a stub that always answered nothing would leave
+     half of it undriven. */
+  grab('export async function ', 'loadTransplantSends')
+    || 'async function loadTransplantSends(){return {};}',
+  grab('export function ', 'transplantSendsBy') || '',
   grab('export async function ', 'loadTransplantingSince'),
   ';globalThis.__f = loadTransplantingSince;',
 ].join('\n'), ctx);

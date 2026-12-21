@@ -64,6 +64,11 @@ const code = [
   /* The office flow-date rule (Settings), lifted; its read is stubbed. */
   (SRC.indexOf('const TF_FROM_DAY') >= 0 ? SRC.slice(SRC.indexOf('const TF_FROM_DAY'), SRC.indexOf('let _tfRule')) : '').replace(/^export /gm, ''),
   'async function loadFlowRule() { if (globalThis.__rule) return globalThis.__rule; const d = new Date().toLocaleDateString("en-CA"); const [y, m] = d.slice(0, 7).split("-").map(Number); const nx = (m === 12 ? y + 1 : y) + "-" + String(m === 12 ? 1 : m + 1).padStart(2, "0"); const wide = { from: "2026-08-25", to: "2999-12-31" }; return { fromDay: 26, toDay: 25, months: { [d.slice(0, 7)]: wide, [nx]: wide } }; }',
+  /* The office can SEND the three bag jobs ahead of the verify, so the
+     reader asks for them too. Lifted rather than restated. */
+  grab(SRC, 'export async function ', 'loadTransplantSends')
+    || 'async function loadTransplantSends(){return {};}',
+  grab(SRC, 'export function ', 'transplantSendsBy') || '',
   grab(SRC, 'export async function ', 'loadTransplantingSince'),
 ].join('\n');
 
@@ -73,7 +78,9 @@ let LEDGER = [];
 const ctx = {
   console, Date, JSON, Math, Object, Set, Array, String, Number, Boolean,
   supabase: null,
-  fetchAllRows: async () => ({ data: LEDGER, error: null }),
+  /* The sends table answers nothing here: this file is about a plot on no
+     nursery list, and the office send gate has a file of its own. */
+  fetchAllRows: async (fn) => { try { if (fn && fn().__t === 'nops_transplant_sends') return { data: [], error: null }; } catch (e) {} return { data: LEDGER, error: null }; },
 };
 vm.createContext(ctx);
 vm.runInContext(code + '\n;globalThis.__f = loadTransplantingSince;', ctx);

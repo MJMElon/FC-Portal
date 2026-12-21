@@ -243,6 +243,74 @@ board, the dock badge and the Transplanting sheet all read through it. A
 sign-off list that cannot be read gates nothing (fail open).
 `tests/a_transplant_waits_for_verify.cjs`.
 
+#### ...EXCEPT THE THREE PAID BY THE BAG, which the office can SEND across
+
+That rule is right about the TRANSPLANTING job, which is what the drone count
+is for. It is wrong about the other three: the office own Piece Rate table
+prices Blanket Spraying, Lining and Polybag Filling per **Bag** and only
+Transplanting per **Seedling**, and the bags are filled and lined before
+anybody counts anything. The crew has to be paid that month.
+
+So the gate is **signed OR sent**. `loadTransplantSends` reads
+`nops_transplant_sends` (the office ticks the jobs across on Worker Activity →
+Transplanting), and a plot with a live send reaches this board carrying
+`onlyJobs` — exactly what was sent, never the transplanting job.
+
+Six things in it, and four are rules this file already has:
+
+- **A SEND REPLACES THE SIGNATURE AND NOTHING ELSE.** The row still has to be
+  one of this conductor plots, still dated inside the window, still carrying a
+  quantity. `cur.signed` is asked of EVERY row, because a plot can have one
+  batch signed and the next not, and any signed row makes the plot an ordinary
+  one offering all four jobs as it always has.
+- **THE FIGURE IS THE OFFICE OWN** (`owedForJob` prefers `row.sent[job]`),
+  because that is the bag count they ticked across — not the same question as
+  how many seedlings the ledger says arrived, and on a plot that took none it
+  is the only figure there is. Asked in `owedForJob` rather than in the sheet,
+  so the card, the form and the saved record cannot quote three numbers.
+- **"3/4" ON A PLOT ASKED THREE QUESTIONS READS AS UNFINISHED FOR EVER**, so
+  `jobsOf(r)` is the denominator and `TRANSPLANT_JOBS.length` is no longer
+  assumed anywhere in the plot list.
+- **A PLOT WITH A SEND AND NO LEDGER ROW STILL APPEARS.** The loop is over the
+  ledger, so the case this whole change started from — bags filled and lined,
+  no seedling ever — would be on no board at all, which is the fault this
+  board exists to stop. Scoped exactly as a ledger row is, unplaceable plots
+  included.
+- **A SENT JOB WHOSE FIGURE MOVED IS OWED AGAIN, FOR THE DIFFERENCE**
+  (`sentGap` in `missingJobs`, and `owedForJob` answers the gap rather than
+  the whole figure). One rule covers both halves of the office split: on
+  lining and blanket spray the office writes the correction itself, so the two
+  totals then agree and the job is NOT owed; on polybag filling it writes
+  nothing — *"手填的送回给FC 填 他自己决定扣谁"* — so the gap stands and the job
+  comes back to him.
+- **A JOB THE OFFICE HAS ALREADY PAID IS SHOWN AND CANNOT BE OPENED.** The
+  office: *"如果上个月已经出的薪水 FC那边的那个工种也会出现 不过是灰色的 说明
+  已经出过 不可以edit 只是给他知道而已"*. `paidAlready` is `checked_at`, which
+  is the office agreeing the figure and is what the claim pays — so opening it
+  would take back an agreement somebody has settled, and a trigger would clear
+  the tick underneath with nothing on this screen saying so. It stays on the
+  list, because a job that simply vanished is a job the next crew does twice.
+  **Said ON the row and not only in a `title`**: a phone has no pointer, so a
+  hover nobody can reach is a rule nobody is told. The OFFICE can still
+  correct it, which is the other half of the same rule.
+
+**Nothing to run on the phone side**; the table is
+`mjm-ai-system/shared/RUN_ME_transplant_sends.sql` and it **ships with this**.
+An unreadable or absent table answers an EMPTY map, never null and never a
+throw — here the new thing is what is being added, so failing open is adding
+nothing and the board behaves exactly as it did before.
+
+**Three lifted-reader tests had to learn the new read**
+(`a_transplant_waits_for_verify`, `a_second_delivery_is_not_added_to_the_first`,
+`a_plot_on_no_list_is_not_invisible`): they lift `loadTransplantingSince` into
+a VM and stub its dependencies, so a new one it calls is a `ReferenceError`
+that takes the file down. They lift the real `loadTransplantSends` now rather
+than stubbing it, and their `fetchAllRows` answers for the sends table by
+name. **And one check in the second of them was pinned to the exact spelling
+of the `doneOf` line** and went red over a change it was never about — the
+trap this file already names; it asks the rule now.
+`mjm-ai-system/tests/three_jobs_go_ahead_of_the_verify.cjs` holds both halves.
+
 ### A plot SEEDLING STOCK cannot place was on nobody's board at all
 
 The office counted their own cards and said it: *"我的 pending verification

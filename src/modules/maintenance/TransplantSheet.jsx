@@ -137,7 +137,9 @@ export default function TransplantSheet({ nursery, month, plotNames, workers, st
      Asked here rather than "has it any record at all", so the sheet and
      the card that opened it cannot disagree about what is left. */
   const owedJobs = useMemo(
-    () => new Set(missingJobs(row ? row.plot : '', done, row ? row.batches : []).map((j) => j.key)),
+    () => new Set(missingJobs(row ? row.plot : '', done, row ? row.batches : [],
+                              row ? row.onlyJobs : null,
+                              row ? row.sent : null).map((j) => j.key)),
     [row, done]
   );
   /* And what ONE job is owed FOR: the batches outstanding on it and what
@@ -146,6 +148,14 @@ export default function TransplantSheet({ nursery, month, plotNames, workers, st
   const jobRow = (key) => {
     if (!row) return row;
     const ow = owedForJob(row, done, key);
+    /* A JOB THE OFFICE SENT CARRIES THE OFFICE FIGURE, whatever the batches
+       say. On a plot that took no seedling at all there are no batches and
+       `row.qty` is nought, so falling through to the branches below would
+       hand the form a zero and the crew would be paid nothing for bags they
+       really filled. */
+    if (ow.sent) {
+      return { ...row, batches: ow.batches, batch: ow.batches.join(', '), qty: ow.qty };
+    }
     if (ow.batches.length) {
       return { ...row, batches: ow.batches, batch: ow.batches.join(', '), qty: ow.qty };
     }
@@ -298,7 +308,14 @@ function PlotList({ rows, records, recordOf, onPick, t }) {
      plot whose four jobs were recorded for September's delivery and that
      took another in October owes all four again — it read 4/4 ALL DONE
      while the board beside it was raising it. */
-  const doneOf = (r) => TRANSPLANT_JOBS.length - missingJobs(r.plot, records, r.batches).length;
+  /* HOW MANY JOBS THIS PLOT HAS AT ALL. Four, unless it reached the board on
+     the office SEND rather than on the Tab 3 signature, in which case it has
+     exactly what was sent -- and "3/4" over a plot that was only ever asked
+     three questions is a plot reading as unfinished for ever. */
+  const jobsOf = (r) => (Array.isArray(r.onlyJobs) && r.onlyJobs.length)
+    ? r.onlyJobs.length : TRANSPLANT_JOBS.length;
+  const doneOf = (r) => jobsOf(r)
+    - missingJobs(r.plot, records, r.batches, r.onlyJobs, r.sent).length;
   /* A PLOT WITH A JOB NOBODY DID IS ANSWERED, NOT FINISHED. All four
      questions have been answered, which is what takes it off the
      Verification board and puts it under "finished" here -- but a green
@@ -307,12 +324,12 @@ function PlotList({ rows, records, recordOf, onPick, t }) {
      ANSWERED, in slate, and the job list one tap away says which. */
   const skipOf = (r) => TRANSPLANT_JOBS.some((j) => isNotDone(recordOf.get(`${r.plot}|${j.key}`)));
   const ordered = [...rows].sort((a, b) => {
-    const fa = doneOf(a) === TRANSPLANT_JOBS.length, fb = doneOf(b) === TRANSPLANT_JOBS.length;
+    const fa = doneOf(a) === jobsOf(a), fb = doneOf(b) === jobsOf(b);
     if (fa !== fb) return fa ? 1 : -1;
     return String(b.last).localeCompare(String(a.last))
         || a.plot.localeCompare(b.plot, undefined, { numeric: true });
   });
-  const firstDone = ordered.findIndex((r) => doneOf(r) === TRANSPLANT_JOBS.length);
+  const firstDone = ordered.findIndex((r) => doneOf(r) === jobsOf(r));
   const heading = (i) =>
     i === 0 && firstDone !== 0 ? t('tp.stillToDo')
     : i === firstDone ? t('tp.finished') : null;
@@ -351,15 +368,15 @@ function PlotList({ rows, records, recordOf, onPick, t }) {
               {/* How far through the four jobs this plot is — the question
                   the list is scanned for. */}
               <span className={`shrink-0 text-[10px] font-black uppercase tracking-widest rounded-full px-2.5 py-1 ${
-                n === TRANSPLANT_JOBS.length
+                n === jobsOf(r)
                   ? (skipOf(r) ? 'bg-slate-200 text-slate-600 border border-slate-300'
                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200')
                   : n ? 'bg-amber-50 text-amber-700 border border-amber-200'
                       : 'bg-slate-100 text-slate-500 border border-slate-200'}`}>
-                {n === TRANSPLANT_JOBS.length
+                {n === jobsOf(r)
                   ? (skipOf(r) ? t('tp.allAnswered')
                                : (<><Icon name="check" className="w-3 h-3 inline-block align-[-2px]" /> {t('tp.allDone')}</>))
-                  : `${n}/${TRANSPLANT_JOBS.length}`}
+                  : `${n}/${jobsOf(r)}`}
               </span>
               <span className="text-slate-300 text-[18px] shrink-0">›</span>
             </div>
@@ -371,12 +388,33 @@ function PlotList({ rows, records, recordOf, onPick, t }) {
   );
 }
 
-/** The four jobs for one plot. */
+/* A JOB THE OFFICE HAS ALREADY PAID IS SHOWN AND CANNOT BE OPENED.
+   The office: "如果上个月已经出的薪水 FC那边的那个工种也会出现 不过是灰色的
+   说明已经出过 不可以edit 只是给他知道而已".
+
+   Checked is the office agreeing the figure, and a checked row is what the
+   claim pays -- so the conductor opening it and moving a name would take an
+   agreement back that somebody has already settled, and a trigger would
+   clear the tick underneath them with nothing on this screen saying so. It
+   stays on the list, because a job that simply vanished is a job the next
+   crew does twice; it just cannot be pressed.
+
+   The OFFICE can still correct it, which is deliberate and is the other half
+   of the same rule: the quantity is locked, the crew is theirs to put right. */
+const paidAlready = (rec) => !!(rec && rec.checked_at);
+
+/** The jobs for one plot — four, or the three the office sent. */
 function JobList({ row, records, recordOf, owedJobs, onPick, t, lang }) {
+  /* WHICH JOBS THIS PLOT OFFERS. A plot here on the office SEND offers what
+     was sent and nothing else -- the transplanting job is what the drone
+     count is for, and it has deliberately not been ticked across. */
+  const only = (Array.isArray(row.onlyJobs) && row.onlyJobs.length)
+    ? new Set(row.onlyJobs) : null;
   return (
     <div className="space-y-2.5">
-      {TRANSPLANT_JOBS.map((j) => {
+      {TRANSPLANT_JOBS.filter((j) => !only || only.has(j.key)).map((j) => {
         const rec = recordOf.get(`${row.plot}|${j.key}`);
+        const paid = paidAlready(rec);
         const who = rec ? (rec.workers || []).map((w) => w.name) : [];
         /* OWED AGAIN IS NOT DONE. A job recorded for an earlier delivery
            still has a record, so the tick used to go green over a batch
@@ -392,17 +430,30 @@ function JobList({ row, records, recordOf, owedJobs, onPick, t, lang }) {
            state, in slate, saying what it says. */
         const skipped = isNotDone(rec);
         return (
-          <button key={j.key} type="button" onClick={() => onPick(j.key)}
-            className="w-full bg-white rounded-2xl border border-slate-200 shadow-[0_4px_16px_rgba(0,0,0,.06)]
-                       p-3.5 text-left hover:border-emerald-400 active:scale-[.99] transition">
+          <button key={j.key} type="button" onClick={() => { if (!paid) onPick(j.key); }}
+            disabled={paid} aria-disabled={paid}
+            title={paid ? t('tp.paidAlready') : undefined}
+            className={`w-full rounded-2xl border p-3.5 text-left transition ${paid
+              ? 'bg-slate-50 border-slate-200 opacity-70 cursor-default'
+              : 'bg-white border-slate-200 shadow-[0_4px_16px_rgba(0,0,0,.06)] hover:border-emerald-400 active:scale-[.99]'}`}>
             <div className="flex items-start gap-3">
-              <span className="w-[38px] h-[38px] rounded-xl bg-slate-100 grid place-items-center shrink-0 text-[18px]">
+              <span className={`w-[38px] h-[38px] rounded-xl grid place-items-center shrink-0 text-[18px] ${
+                paid ? 'bg-slate-200 grayscale' : 'bg-slate-100'}`}>
                 {j.icon}
               </span>
               <div className="flex-1 min-w-0">
-                <div className="font-black text-slate-800 text-[14px] leading-tight">
+                <div className={`font-black text-[14px] leading-tight ${
+                  paid ? 'text-slate-500' : 'text-slate-800'}`}>
                   {jobLabel(j, lang)}
                 </div>
+                {/* SAID ON THE ROW, not only on a hover: a phone has no
+                    pointer, so a title nobody can reach is a rule nobody is
+                    told. */}
+                {paid && (
+                  <div className="text-[10.5px] font-black text-slate-500 uppercase tracking-wider mt-1">
+                    {t('tp.paidAlready')}
+                  </div>
+                )}
                 <div className={`text-[11.5px] font-bold mt-0.5 break-words ${
                   skipped ? 'text-slate-500' : 'text-slate-400'}`}>
                   {skipped ? t('tp.notDoneWho')

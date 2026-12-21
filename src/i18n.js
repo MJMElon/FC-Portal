@@ -370,6 +370,10 @@ const en = {
   'tp.notDoneBtn': 'This job was not done',
   'tp.notDoneTag': 'Not done',
   'tp.notDoneWho': 'Nobody did this job',
+  /* A job the office has already agreed and paid. Shown so the crew is not
+     asked to do it twice, and locked so the conductor cannot take an
+     agreement back that somebody at the office has settled. */
+  'tp.paidAlready': 'Already paid — cannot be changed here',
   'tp.allAnswered': 'answered',
   'tp.notDoneConfirmTitle': 'Record as not done',
   'tp.notDoneConfirm': '{j} was not done on {p} and nobody is to be paid for it.',
@@ -1363,6 +1367,7 @@ const ms = {
   'tp.notDoneBtn': 'Kerja ini tidak dibuat',
   'tp.notDoneTag': 'Tidak dibuat',
   'tp.notDoneWho': 'Tiada sesiapa buat kerja ini',
+  'tp.paidAlready': 'Sudah dibayar — tidak boleh diubah di sini',
   'tp.allAnswered': 'dijawab',
   'tp.notDoneConfirmTitle': 'Rekod sebagai tidak dibuat',
   'tp.notDoneConfirm': '{j} tidak dibuat di {p} dan tiada sesiapa dibayar untuknya.',
