@@ -11,9 +11,18 @@
 'use strict';
 const GDA = (() => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src/modules/scan/gda.js'), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-  const c = { supabase: {}, cacheGet: () => null, cacheSet: () => {}, navigator: { onLine: true }, console };
+  const store = {};
+  const c = {
+    supabase: {}, cacheGet: () => null, cacheSet: () => {}, navigator: { onLine: false }, console,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+    jobs: [], PERMANENT: 'OUTBOX_PERMANENT', SKIP: 'OUTBOX_SKIP',
+    looksOffline: (e) => /Failed to fetch/.test(String((e && e.message) || e)),
+    atob: (b) => Buffer.from(b, 'base64').toString('binary'), Blob: class { constructor(p) { this.p = p; } }, Uint8Array,
+  };
+  c.queueJob = async (kind, payload) => { c.jobs.push({ kind, payload }); return 'u' + c.jobs.length; };
   require('vm').createContext(c);
-  require('vm').runInContext(src + '\n;globalThis.__g={gdasByAL,gdaRoom,gdaLines,signGDA};', c);
+  require('vm').runInContext(src + '\n;globalThis.__g={gdasByAL,gdaRoom,gdaLines,signGDA,sendGdaJob,pendingGDAs,GDA_JOB};', c);
+  c.__g.ctx = c;
   return c.__g;
 })();
 const fs = require('fs');
@@ -137,12 +146,45 @@ is(GDA.gdaLines({ lines: [{ line: 2, qty: 7 }] }, DO), [{ line: 2, plot: 'U4', b
   is(ctx.progressRef.current.c1.unique, 2, 'two seals are counted for the GDA');
 }
 
-/* ── 3. Signing needs a line, a photo and a signature ──────────────── */
+/* ── 3. Signing needs a photo and a signature, and NO line ────────── */
 (async () => {
   const c = GDA;
-  /* offline refuses before anything is uploaded */
+  /* SIGNED WITH NO LINE: kept on the phone, sent when a line comes back */
   const src = R('src/modules/scan/gda.js');
-  yes(/navigator\.onLine[\s\S]{0,80}throw new Error/.test(src), 'signing with no line is refused');
+  const X = c.ctx;
+  const g = { gda_number: 'GDA-DO-X01', al_number: 'AL1', total_qty: 2 };
+  let threw = null;
+  try { await c.signGDA({ gda: g, sealRanges: [{ from: '035195', to: '035196' }], photoBase64: 'data:image/jpeg;base64,QUJD', sigDataUrl: 'data:image/png;base64,QUJD', staff: 'Amri' }); } catch (e) { threw = e; }
+  is(threw ? threw.message : 'none', 'none', 'signing with NO line is not refused');
+  is(X.jobs.length, 1, 'the signature and the photo go on the outbox');
+  is(X.jobs[0].kind, c.GDA_JOB, 'as a GDA job');
+  yes(!!c.pendingGDAs()['GDA-DO-X01'], 'the GDA is marked as waiting to sync');
+  is(Object.keys(c.gdasByAL([])).length, 0, '(control) an empty list is empty');
+  /* the sweep, with a line */
+  const calls = [];
+  X.supabase = {
+    storage: { from: () => ({ upload: async (path) => { calls.push('up:' + path); return {}; }, getPublicUrl: (path) => ({ data: { publicUrl: 'https://x/' + path } }) }) },
+    rpc: async (fn, a) => { calls.push('rpc:' + fn + ':' + a.p_gda); return { error: null }; },
+  };
+  const said = await c.sendGdaJob(X.jobs[0].payload, 'u1');
+  is(said, undefined, 'the sweep sends it and the job is done');
+  yes(calls.some((x) => x === 'rpc:gda_sign:GDA-DO-X01'), 'it is signed through gda_sign');
+  yes(calls.filter((x) => x.startsWith('up:') && x.includes('_u1.')).length === 2, 'the two files are named after the job, so a retry writes the same files');
+  yes(!c.pendingGDAs()['GDA-DO-X01'], 'and it is no longer waiting');
+  /* a reply lost on the way back: already signed is done */
+  X.supabase.rpc = async () => ({ error: { message: 'GDA_SIGNED: GDA-DO-X01 is already signed' } });
+  is(await c.sendGdaJob(X.jobs[0].payload, 'u1'), undefined, 'a GDA already signed (lost reply) counts as sent');
+  /* still no line: kept for the next sweep */
+  X.supabase.rpc = async () => { throw new Error('Failed to fetch'); };
+  let kept = null; try { await c.sendGdaJob(X.jobs[0].payload, 'u1'); } catch (e) { kept = e.message; }
+  is(kept, 'Failed to fetch', 'a dropped line leaves it on the outbox');
+  /* another refusal is kept and does not hold up the scans behind it */
+  X.supabase.rpc = async () => ({ error: { message: 'permission denied' } });
+  is(await c.sendGdaJob(X.jobs[0].payload, 'u1'), 'OUTBOX_SKIP', 'a refusal keeps it and moves on');
+  yes(!!c.pendingGDAs()['GDA-DO-X01'].error, 'and says why');
+  const ST = R('src/modules/scan/store.js');
+  yes(/\[GDA_JOB\]:/.test(ST), 'the scan sweep sends queued GDAs, after the scans queued before them');
+  yes(!/navigator\.onLine\) \{ setErr/.test(R('src/modules/scan/GdaModal.jsx')), 'the form no longer refuses with no line');
   yes(/rpc\('gda_sign'/.test(src), 'it signs through gda_sign and nothing else');
   yes(!/from\('shared_gda'\)\s*\.update/.test(src), 'the phone never writes the GDA row directly');
   const M = R('src/modules/scan/GdaModal.jsx');

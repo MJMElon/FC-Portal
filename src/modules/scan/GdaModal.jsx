@@ -46,7 +46,6 @@ export default function GdaModal({ gda, customer, sealCodes, sealRanges, staff, 
 
   async function save() {
     if (busy || missing.length) return;
-    if (!navigator.onLine) { setErr(t('gda.needLine')); return; }
     setBusy(true);
     setErr('');
     try {

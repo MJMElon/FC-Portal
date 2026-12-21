@@ -59,6 +59,7 @@ const D = vm.runInContext('__d', ctx);
 const scan = R('src/modules/scan/ScanModule.jsx');
 const filt = scan.match(/const pending = consents\.filter\((\(c\) => [^;]+)\);/);
 if (!filt) { console.log('FAIL  the list filter was not found in ScanModule.jsx'); process.exit(1); }
+ctx.hasGDA = () => false; // no open GDA on this order
 const onList = vm.runInContext('(' + filt[1] + ')', ctx);
 
 const AL = '0HVUL3';

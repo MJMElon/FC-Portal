@@ -1798,6 +1798,11 @@ reads the open ones by AL (`loadOpenGDAs`, cached); a card whose AL carries
 one stays on the list with a GDA badge, the order may take that many more
 seals (`gdaRoom` beside `orderRoomLeft`), and **Sign GDA** opens `GdaModal`:
 exactly the GDA quantity of this phone own seals, a car plate photo and the
-customer signature, sent through `gda_sign` with a line. Issue DO is not
+customer signature, through `gda_sign`. **Signing needs no line**: the
+signature and photo go on the outbox (`GDA_JOB`) and `flushScanRecords`
+sends them after the scans queued before them (the scans must land first,
+because `gda_sign` files them under the GDA number). A GDA waiting is kept
+off the open list (`mjm.gda.pending.v1`); already signed counts as sent, a
+deleted GDA is dropped, any other refusal is kept and tried again. Issue DO is not
 offered for those seals on a collected order. Nothing else happens.
 `tests/a_gda_is_signed_after_the_scan.cjs`.

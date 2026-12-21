@@ -2,6 +2,7 @@ import { supabase } from '../../lib/supabase.js';
 import { cacheGet, cacheSet } from '../../lib/cache.js';
 import { PERMANENT, SKIP, flushOutbox, looksOffline, queueJob, listJobs, removeJob, patchJob } from '../../lib/outbox.js';
 import { sealNo, rangeHolding } from '../../lib/sealRanges.js';
+import { GDA_JOB, sendGdaJob } from './gda.js';
 
 // The scan list is now driven by SIGNED CONSENTS from the mobile web
 // (mobile_consent_records). When a consent is signed there, it appears here for
@@ -742,6 +743,9 @@ export function flushScanRecords() {
         throw new Error(PERMANENT);        // the server refused the row itself
       }
     },
+    /* A GDA signed with no line. Same queue as the scans, so its seals
+       (queued before it) reach the server first. */
+    [GDA_JOB]: (p, uid) => sendGdaJob(p, uid),
   });
 }
 

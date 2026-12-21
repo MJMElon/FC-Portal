@@ -828,8 +828,11 @@ export default function ScanModule() {
         return map;
       });
     }
+    /* The signature is on the outbox; send it now if there is a line, or
+       the app-wide sweep sends it the moment one comes back. */
+    if (!codes.length && navigator.onLine) flushScanRecords().catch(() => {});
     setActiveId(null);
-    flash(t('gda.saved', { no: e.gda.gda_number }), 'done');
+    flash(t(navigator.onLine ? 'gda.saved' : 'gda.queued', { no: e.gda.gda_number }), 'done');
   }
 
   async function openIssueDO(consent) {

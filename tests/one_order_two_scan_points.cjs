@@ -51,6 +51,7 @@ function lib(extra) {
     crypto: require('crypto').webcrypto,
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } },
     supabase: { from: () => ({ insert: async () => ({}) }) },
+    GDA_JOB: 'gda_sign', sendGdaJob: async () => {},
     ...(extra || {}),
   };
   vm.createContext(ctx);

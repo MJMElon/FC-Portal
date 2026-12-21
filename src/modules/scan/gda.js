@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabase.js';
 import { cacheGet, cacheSet } from '../../lib/cache.js';
+import { queueJob, looksOffline, PERMANENT, SKIP } from '../../lib/outbox.js';
 
 /* GOODS DELIVERY ACKNOWLEDGMENT (GDA). The office makes one for a DO that
    was short (Customer Order Monitoring, tab GDA, mjm-ai-system
@@ -9,15 +10,51 @@ import { cacheGet, cacheSet } from '../../lib/cache.js';
    On this phone it appears on the order the DO came off: the seals are
    scanned as for a DO, then the car plate is photographed and the customer
    signs. gda_sign is the one way it is signed
-   (shared/RUN_ME_goods_delivery_acknowledgment.sql). Signing needs a line,
-   because the GDA is one shared row the office is looking at too. */
+   (shared/RUN_ME_goods_delivery_acknowledgment.sql).
+
+   SIGNING NEEDS NO LINE. The signature and the car plate photo go into the
+   outbox (IndexedDB) beside the scans, and the sweep that sends the scans
+   sends the GDA right after them, the moment the phone has a line again
+   (flushScanRecords in store.js). The scans have to reach the server FIRST,
+   because gda_sign files them under the GDA number, and the outbox sends
+   oldest first, so a seal scanned before the signature always goes before
+   it. */
 
 const CACHE_KEY = 'scan_open_gdas';
 
 /* Every open GDA, by AL number. With no line, or no table yet, the last
    list this phone read (or nothing). */
+const PENDING_KEY = 'mjm.gda.pending.v1';
+
+/* GDAs signed on this phone and not yet on the server. They are kept off the
+   open list, or an online read would bring a signed GDA back onto the card. */
+export function pendingGDAs() {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (_) { return {}; }
+}
+function setPending(map) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(map || {})); } catch (_) { /* best effort */ }
+}
+function markPending(gdaNumber, al, error) {
+  const m = pendingGDAs();
+  m[gdaNumber] = { al, at: m[gdaNumber]?.at || Date.now(), error: error || null };
+  setPending(m);
+}
+function clearPending(gdaNumber) {
+  const m = pendingGDAs();
+  if (m[gdaNumber]) { delete m[gdaNumber]; setPending(m); }
+}
+function withoutPending(byAL) {
+  const p = pendingGDAs();
+  const out = {};
+  Object.keys(byAL || {}).forEach((al) => {
+    const list = (byAL[al] || []).filter((g) => !p[g.gda_number]);
+    if (list.length) out[al] = list;
+  });
+  return out;
+}
+
 export async function loadOpenGDAs() {
-  const cached = cacheGet(CACHE_KEY)?.value || {};
+  const cached = withoutPending(cacheGet(CACHE_KEY)?.value || {});
   if (typeof navigator !== 'undefined' && !navigator.onLine) return cached;
   try {
     const { data, error } = await supabase
@@ -27,7 +64,7 @@ export async function loadOpenGDAs() {
     if (error) return error.code === '42P01' || /shared_gda/.test(error.message || '') ? {} : cached;
     const byAL = gdasByAL(data || []);
     cacheSet(CACHE_KEY, byAL);
-    return byAL;
+    return withoutPending(byAL);
   } catch (_) {
     return cached;
   }
@@ -84,28 +121,55 @@ async function uploadPng(base64, path, type) {
   return data.publicUrl;
 }
 
-/* Sign it. Both pictures go up first; a picture that will not upload is a
-   refusal, never a GDA signed with nothing behind it. */
+export const GDA_JOB = 'gda_sign';
+
+/* Sign it, with or without a line: the job goes on the outbox and is sent by
+   the next sweep (sendGdaJob). Nothing is lost if the phone is offline for
+   hours; the GDA leaves this phone's open list at once. */
 export async function signGDA({ gda, sealRanges, photoBase64, sigDataUrl, staff }) {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    throw new Error('A GDA is signed with signal. Wait for a line and press again.');
-  }
-  const stamp = Date.now();
-  const photoUrl = await uploadPng(photoBase64, `gda/${gda.al_number}/${gda.gda_number}_car_${stamp}.jpg`, 'image/jpeg');
-  const sigUrl = await uploadPng(sigDataUrl, `gda/${gda.al_number}/${gda.gda_number}_sig_${stamp}.png`, 'image/png');
-  const { data, error } = await supabase.rpc('gda_sign', {
-    p_gda: gda.gda_number,
-    p_seal_ranges: sealRanges && sealRanges.length ? sealRanges : null,
-    p_car_photo: photoUrl,
-    p_signature: sigUrl,
-    p_signed_by: staff || '',
+  if (!photoBase64 || !sigDataUrl) throw new Error('A car plate photo and the customer signature are both needed.');
+  await queueJob(GDA_JOB, {
+    gda_number: gda.gda_number,
+    al_number: gda.al_number,
+    sealRanges: sealRanges && sealRanges.length ? sealRanges : null,
+    photo: photoBase64,
+    sig: sigDataUrl,
+    staff: staff || '',
   });
-  if (error) throw error;
+  markPending(gda.gda_number, gda.al_number);
   const map = cacheGet(CACHE_KEY)?.value || {};
   if (map[gda.al_number]) {
     map[gda.al_number] = map[gda.al_number].filter((g) => g.gda_number !== gda.gda_number);
     if (!map[gda.al_number].length) delete map[gda.al_number];
     cacheSet(CACHE_KEY, map);
   }
-  return data;
+  return { ...gda, status: 'pending' };
+}
+
+/* One queued signature to the server. The file names carry the job uid, so a
+   retry writes the same two files rather than new ones. A GDA already signed
+   (a reply lost on the way back) is done; one the office deleted is dropped;
+   any other refusal is kept and tried again on the next sweep, without
+   holding up the scans behind it. */
+export async function sendGdaJob(p, uid) {
+  try {
+    const photoUrl = await uploadPng(p.photo, `gda/${p.al_number}/${p.gda_number}_car_${uid}.jpg`, 'image/jpeg');
+    const sigUrl = await uploadPng(p.sig, `gda/${p.al_number}/${p.gda_number}_sig_${uid}.png`, 'image/png');
+    const { error } = await supabase.rpc('gda_sign', {
+      p_gda: p.gda_number,
+      p_seal_ranges: p.sealRanges,
+      p_car_photo: photoUrl,
+      p_signature: sigUrl,
+      p_signed_by: p.staff || '',
+    });
+    if (error) throw error;
+    clearPending(p.gda_number);
+  } catch (e) {
+    const m = String((e && e.message) || e || '');
+    if (/GDA_SIGNED/.test(m)) { clearPending(p.gda_number); return; }
+    if (/GDA_NOT_FOUND/.test(m)) { clearPending(p.gda_number); throw new Error(PERMANENT); }
+    if (looksOffline(e)) throw e;
+    markPending(p.gda_number, p.al_number, m.slice(0, 200));
+    return SKIP;
+  }
 }
