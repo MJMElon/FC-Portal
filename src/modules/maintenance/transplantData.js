@@ -487,9 +487,12 @@ export async function loadTransplantingSince(plotNames, fromArg, knownPlots) {
       batch: p.batches.join(', '),
       /* WHICH JOBS THIS PLOT OFFERS. A signed plot offers all four, as it
          always has (null is no restriction). A plot here only because the
-         office sent something offers exactly what was sent -- never the
-         transplanting job, which is what the drone count is for and which
-         the office deliberately did not tick. */
+         office sent something offers EXACTLY WHAT WAS SENT, whatever that is:
+         off a batch report card that is the three paid by the bag, the
+         transplanting job being what the drone count is for; on a plot the
+         office added by hand there is no card and no signature coming, so the
+         office may send any of the four and this offers those. Either way the
+         office has said what the work came to and this asks nothing. */
       onlyJobs: p.signed || !p.sent ? null : Object.keys(p.sent),
     }))
     .sort((a, b) => String(b.last).localeCompare(String(a.last))

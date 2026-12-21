@@ -275,7 +275,18 @@ Six things in it, and four are rules this file already has:
   ledger, so the case this whole change started from — bags filled and lined,
   no seedling ever — would be on no board at all, which is the fault this
   board exists to stop. Scoped exactly as a ledger row is, unplaceable plots
-  included.
+  included. **That is the plot the office ADDS BY HAND** (Worker Activity →
+  Transplanting → + Add plot), and two things about such a send are what the
+  board rests on: it offers **whichever of the FOUR** they ticked, there being
+  no Tab 3 card and no signature on the way, so `onlyJobs` is read off the
+  sent keys and never narrowed to the three; and it carries **NO BATCH**,
+  because nobody knows yet which batch will go in — *"就算有苗 我们也不知道会
+  出哪一个batch的苗"*. The second is not a gap: a record saved against a
+  batchless send is itself batchless, `missingJobs` reads that as covering
+  every batch, and `sentGap` compares the send against the RECORDS rather than
+  against the ledger — so when seedlings finally do arrive, the three are
+  already recorded and **only transplanting is owed**, which is the office own
+  next sentence and needed nothing built.
 - **A SENT JOB WHOSE FIGURE MOVED IS OWED AGAIN, FOR THE DIFFERENCE**
   (`sentGap` in `missingJobs`, and `owedForJob` answers the gap rather than
   the whole figure). One rule covers both halves of the office split: on
