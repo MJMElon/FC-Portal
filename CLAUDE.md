@@ -1789,3 +1789,20 @@ DO of the order is queued on the phone, it takes a seal off the list unless
 the server rows put it on a DO, a DO's `seal_ranges` holds it, or it is still
 in the scan outbox. Any read that fails moves nothing.
 `tests/a_lost_do_gives_its_seals_back.cjs` (9 fail on the previous code).
+
+## A GDA is signed off the scan screen
+
+A Goods Delivery Acknowledgment (office tab 5, `mjm-ai-system/CLAUDE.md`
+has the whole of it) is a DO shortage supplied later. `src/modules/scan/gda.js`
+reads the open ones by AL (`loadOpenGDAs`, cached); a card whose AL carries
+one stays on the list with a GDA badge, the order may take that many more
+seals (`gdaRoom` beside `orderRoomLeft`), and **Sign GDA** opens `GdaModal`:
+exactly the GDA quantity of this phone own seals, a car plate photo and the
+customer signature, through `gda_sign`. **Signing needs no line**: the
+signature and photo go on the outbox (`GDA_JOB`) and `flushScanRecords`
+sends them after the scans queued before them (the scans must land first,
+because `gda_sign` files them under the GDA number). A GDA waiting is kept
+off the open list (`mjm.gda.pending.v1`); already signed counts as sent, a
+deleted GDA is dropped, any other refusal is kept and tried again. Issue DO is not
+offered for those seals on a collected order. Nothing else happens.
+`tests/a_gda_is_signed_after_the_scan.cjs`.

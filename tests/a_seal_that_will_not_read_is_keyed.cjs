@@ -94,6 +94,8 @@ function build(card, allocs) {
     progressRef: { current: {} },
     pointRef: { current: { id: 'sp-test', name: 'Test point' } },
     issuedOfRef: { current: () => 0 },
+    gdaRef: { current: {} },
+    gdaRoom: (gs) => (gs || []).reduce((n, g) => n + (Number(g.total_qty) || 0), 0),
     flash: (text, kind) => said.push({ text, kind }),
     t: (k, v) => k + (v ? ' ' + JSON.stringify(v) : ''),
     beepDuplicate: () => {}, beepAlarm: () => {}, beepSuccess: () => {}, beepComplete: () => {},
